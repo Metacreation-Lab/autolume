@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
       <url>
-        <loc>https://metacreation-lab.github.io/dev/</loc>
+        <loc>https://metacreation-lab.github.io/autolume/dev/</loc>
       </url>
       <url>
-        <loc>https://metacreation-lab.github.io/dev/prepare/</loc>
+        <loc>https://metacreation-lab.github.io/autolume/dev/feedback/</loc>
       </url>
       <url>
-        <loc>https://metacreation-lab.github.io/dev/train/</loc>
+        <loc>https://metacreation-lab.github.io/autolume/dev/perform/</loc>
       </url>
       <url>
-        <loc>https://metacreation-lab.github.io/dev/train/training-aug/</loc>
+        <loc>https://metacreation-lab.github.io/autolume/dev/prepare/</loc>
       </url>
       <url>
-        <loc>https://metacreation-lab.github.io/dev/perform/</loc>
+        <loc>https://metacreation-lab.github.io/autolume/dev/tools/</loc>
       </url>
       <url>
-        <loc>https://metacreation-lab.github.io/dev/tools/</loc>
+        <loc>https://metacreation-lab.github.io/autolume/dev/train/</loc>
       </url>
       <url>
-        <loc>https://metacreation-lab.github.io/dev/feedback/</loc>
+        <loc>https://metacreation-lab.github.io/autolume/dev/train/training-aug/</loc>
       </url>
 </urlset>

@@ -1,4 +1,6 @@
 
+
+
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
@@ -11,11 +13,13 @@
       
       
       
+      
+      
         
       
       
-      <link rel="icon" href="/dev/assets/logo.webp">
-      <meta name="generator" content="zensical-0.0.65">
+      <link rel="icon" href="/autolume/dev/assets/logo.webp">
+      <meta name="generator" content="zensical-0.1.6">
     
     
       
@@ -26,12 +30,13 @@
       
         
       
-      <link rel="stylesheet" href="/dev/assets/stylesheets/classic/main.1470d0a1.min.css">
+      <link rel="stylesheet" href="/autolume/dev/assets/stylesheets/classic/main.616b03a6.min.css">
       
         
           
         
-        <link rel="stylesheet" href="/dev/assets/stylesheets/classic/palette.c7ab7c71.min.css">
+        <link rel="stylesheet" href="/autolume/dev/assets/stylesheets/classic/palette.813d4b3f.min.css">
+      
       
       
 
@@ -50,9 +55,9 @@
       
     
     
-      <link rel="stylesheet" href="/dev/assets/extra.css">
+      <link rel="stylesheet" href="/autolume/dev/assets/extra.css">
     
-    <script>__md_scope=new URL("/dev",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    <script>__md_scope=new URL("/autolume/dev",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
@@ -73,13 +78,11 @@
     
     <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
     <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
-    <label class="md-overlay" for="__drawer" aria-label="Navigation"></label>
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
     <div data-md-component="skip">
-      
-        <a href="#__skip" class="md-skip">
-          Skip to content
-        </a>
-      
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
     </div>
     <div data-md-component="announce">
       
@@ -96,14 +99,15 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href="/dev/" title="Autolume - Documentation" class="md-header__button md-logo" aria-label="Autolume - Documentation" data-md-component="logo">
+    <a href="/autolume/dev/" title="Autolume - Documentation" class="md-header__button md-logo" aria-label="Autolume - Documentation" data-md-component="logo">
       
-  <img src="/dev/assets/logo.webp" alt="Autolume - Documentation">
+  <img src="/autolume/dev/assets/logo.webp" alt="Autolume - Documentation">
 
     </a>
-    <label class="md-header__button md-icon" for="__drawer" aria-label="Navigation">
+    <label class="md-header__button md-icon" for="__drawer">
       
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
     </label>
     <div class="md-header__title" data-md-component="header-title">
       <div class="md-header__ellipsis">
@@ -128,7 +132,7 @@
     
     
     
-    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
     
   
 </form>
@@ -141,9 +145,10 @@
     
       
       
-        <label class="md-header__button md-icon" for="__search" aria-label="Search">
+        <label class="md-header__button md-icon" for="__search">
           
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+          <span class="md-visually-hidden">Search</span>
         </label>
         <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
   <button type="button" class="md-search__button">
@@ -190,9 +195,9 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href="/dev/" title="Autolume - Documentation" class="md-nav__button md-logo" aria-label="Autolume - Documentation" data-md-component="logo">
+    <a href="/autolume/dev/" title="Autolume - Documentation" class="md-nav__button md-logo" aria-label="Autolume - Documentation" data-md-component="logo">
       
-  <img src="/dev/assets/logo.webp" alt="Autolume - Documentation">
+  <img src="/autolume/dev/assets/logo.webp" alt="Autolume - Documentation">
 
     </a>
     Autolume - Documentation
@@ -219,7 +224,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/dev/" class="md-nav__link">
+      <a href="/autolume/dev/" class="md-nav__link">
         
   
   
@@ -245,7 +250,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/dev/prepare/" class="md-nav__link">
+      <a href="/autolume/dev/prepare/" class="md-nav__link">
         
   
   
@@ -291,7 +296,7 @@
         
           
           <div class="md-nav__link md-nav__container">
-            <a href="/dev/train/" class="md-nav__link ">
+            <a href="/autolume/dev/train/" class="md-nav__link ">
               
   
   
@@ -334,7 +339,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/dev/train/training-aug/" class="md-nav__link">
+      <a href="/autolume/dev/train/training-aug/" class="md-nav__link">
         
   
   
@@ -369,7 +374,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/dev/perform/" class="md-nav__link">
+      <a href="/autolume/dev/perform/" class="md-nav__link">
         
   
   
@@ -395,7 +400,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/dev/tools/" class="md-nav__link">
+      <a href="/autolume/dev/tools/" class="md-nav__link">
         
   
   
@@ -421,7 +426,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/dev/feedback/" class="md-nav__link">
+      <a href="/autolume/dev/feedback/" class="md-nav__link">
         
   
   
@@ -470,6 +475,7 @@
             <div class="md-content" data-md-component="content">
               
               <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
                 
   <h1>404 - Not found</h1>
 
@@ -503,7 +509,7 @@
 </footer>
       
     </div>
-    <div class="md-dialog" data-md-component="dialog">
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
@@ -515,10 +521,11 @@
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":"/dev","features":["navigation.footer","navigation.indexes"],"redirect":null,"search":"/dev/assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"default":"latest","provider":"mike"}}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":"/autolume/dev","features":["navigation.footer","navigation.indexes"],"redirect":null,"search":"/autolume/dev/assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"default":"latest","provider":"mike"}}</script>
     
     
-      <script src="/dev/assets/javascripts/bundle.c04ba553.min.js"></script>
+      <script src="/autolume/dev/assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
       
     
   </body>
