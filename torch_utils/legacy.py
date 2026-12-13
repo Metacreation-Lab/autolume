@@ -110,7 +110,15 @@ class _LegacyUnpickler(pickle.Unpickler):
     def find_class(self, module, name):
         if module == 'dnnlib.tflib.network' and name == 'Network':
             return _TFNetworkStub
-        return super().find_class(module, name)
+        try:
+            return super().find_class(module, name)
+        except ModuleNotFoundError:
+            # numpy 2 renamed numpy.core to numpy._core. Pickles record the
+            # name used at save time, and the other one may be missing here.
+            for saved, other in (('numpy._core', 'numpy.core'), ('numpy.core', 'numpy._core')):
+                if module == saved or module.startswith(saved + '.'):
+                    return super().find_class(other + module[len(saved):], name)
+            raise
 
 #----------------------------------------------------------------------------
 
