@@ -53,6 +53,8 @@ After pressing "Combine," you can select the layers to be used from each model. 
 
 ![](assets/offline-modules-model-mixing-02.png)
 
+Some models are narrower than others at the same resolution (for example the 256x256 FFHQ model). Where the two models differ in width, neighbouring resolutions must come from the same model, so selecting one of them switches the linked ones along with it. A choice that cannot be connected is greyed out, and hovering it explains why; removing the higher resolutions usually makes it available.
+
 Finally, you have the option to save the mixed model as a new .pkl file, which can be used anywhere in Autolume.
 
 For real-time model mixing on the Perform screen, see [Model Mixing (real-time)](perform.md#model-mixing-real-time).

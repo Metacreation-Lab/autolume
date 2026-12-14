@@ -6,8 +6,8 @@ import numpy as np
 
 import dnnlib
 from torch_utils import legacy
-from architectures import custom_stylegan2
 from utils.gui_utils import imgui_utils
+from utils.mixed_generator import LayerMixer, MixError, build_mixed_generator
 from utils.model_dir import ensure_models_dir, resolve_pkl
 from widgets.model_input_widget import ModelInputWidget
 import pickle
@@ -48,6 +48,8 @@ class MixingModule:
         self.combined_layers = []
         self.collapsed = []
         self.cached_layers = []
+        self.mixer = None
+        self.error = ""
         self.help_icon = HelpIconWidget()
         self.help_texts, self.help_urls = self.help_icon.load_help_texts("network_mixing")
 
@@ -176,12 +178,9 @@ class MixingModule:
             imgui.set_next_window_size(1200, 800)
             imgui.open_popup("Combine")
 
-            layers1 = extract_conv_names(self.pkl1)
-            layers2 = extract_conv_names(self.pkl2)
-
-            self.combined_layers = ["A"] * len(layers1)
-            if len(layers2) > len(layers1):
-                self.combined_layers = self.combined_layers + ["B"] * (len(layers2) - len(layers1))
+            self.mixer = self._new_mixer()
+            self.combined_layers = self.mixer.default()
+            self.error = ""
 
             self.cached_layers = copy.deepcopy(self.combined_layers)
 
@@ -210,13 +209,37 @@ class MixingModule:
             imgui.same_line()
             imgui.text(".pkl")
             imgui.same_line()
-            if imgui_utils.button("Combine", enabled=self.output_name != ""):
-                self.combine_models()
-                imgui.close_current_popup()
+            buildable = not self.mixer.conflicts(self.combined_layers)
+            if imgui_utils.button("Combine", enabled=self.output_name != "" and buildable):
+                try:
+                    self.combine_models()
+                    imgui.close_current_popup()
+                except MixError as e:
+                    logger.error("Could not combine models: %s", e)
+                    self.error = str(e)
+            if self.error:
+                imgui.text_wrapped(self.error)
             if imgui.button("Close"):
                 imgui.close_current_popup()
 
             imgui.end_popup()
+
+    def _new_mixer(self):
+        return LayerMixer(extract_conv_names(self.pkl1), extract_conv_names(self.pkl2),
+                          getattr(self.pkl1.synthesis, "channels_dict", {}),
+                          getattr(self.pkl2.synthesis, "channels_dict", {}))
+
+    def _choice(self, key, shown, option, available):
+        """Checkbox for one mixing choice. `option` is (selection, reason) from the mixer;
+        a choice without a selection is greyed out and explains itself on hover."""
+        selection, reason = option
+        with imgui_utils.grayed_out(not available or selection is None):
+            clicked, _ = imgui.checkbox(key, shown)
+        if available and selection is None and imgui.is_item_hovered():
+            imgui.set_tooltip(reason)
+        if clicked and available and selection is not None:
+            self.combined_layers = selection
+            self.error = ""
 
     def display_layers(self, layer1, layer2):
         res_exp = 2
@@ -283,14 +306,15 @@ class MixingModule:
                         m2 += [k]
                 return m1, m2
 
-            def do_recover(res):
+            def recovered(res):
+                restored = copy.deepcopy(self.combined_layers)
                 for j, (a, b) in enumerate(zip(layer1, layer2)):
                     r1 = int(re.search(r'\d+', a).group()) if a else 0
                     r2 = int(re.search(r'\d+', b).group()) if b else 0
                     if r1 == res * 2 or r2 == res * 2:
-                        self.combined_layers[:j] = copy.deepcopy(self.cached_layers[:j])
-                        return
-                self.combined_layers = copy.deepcopy(self.cached_layers)
+                        restored[:j] = copy.deepcopy(self.cached_layers[:j])
+                        return restored
+                return copy.deepcopy(self.cached_layers)
 
             # Row 1: arrow + "Resolution N x N" | checkbox | checkbox | X/Recover
             imgui.text(self.collapsed[i])
@@ -313,29 +337,22 @@ class MixingModule:
             else:
                 ckb_display = "Mixed"
 
-            with imgui_utils.grayed_out(l1 == '' or ckb_display == "X"):
-                clicked, _ = imgui.checkbox(f"##layer1{i}", ckb_display == "A" or ckb_display == "Mixed")
-            if clicked and l1 and ckb_display != "X":
-                self.combined_layers[i] = "A"
-                for j in range(i + 1, len(self.combined_layers)):
-                    if layer1[j]:
-                        r = int(re.search(r'\d+', layer1[j]).group())
-                        if r == resolution:
-                            self.combined_layers[j] = "A"
+            cut = ckb_display == "X"
+            self._choice(f"##layer1{i}", ckb_display == "A" or ckb_display == "Mixed",
+                         self.mixer.switch(self.combined_layers, layer1_matches, "A"),
+                         available=bool(l1) and not cut)
             imgui.next_column()
-            with imgui_utils.grayed_out(l2 == '' or ckb_display == "X"):
-                clicked, _ = imgui.checkbox(f"##layer2{i}", ckb_display == "B" or ckb_display == "Mixed")
-            if clicked and l2 and ckb_display != "X":
-                self.combined_layers[i] = "B"
-                for j in range(i + 1, len(self.combined_layers)):
-                    if layer2[j]:
-                        r = int(re.search(r'\d+', layer2[j]).group())
-                        if r == resolution:
-                            self.combined_layers[j] = "B"
+            self._choice(f"##layer2{i}", ckb_display == "B" or ckb_display == "Mixed",
+                         self.mixer.switch(self.combined_layers, layer2_matches, "B"),
+                         available=bool(l2) and not cut)
             imgui.next_column()
             if self.combined_layers[i] == "X":
-                if imgui.button(f"Recover##{i}"):
-                    do_recover(resolution)
+                restored, reason = self.mixer.restore(self.combined_layers, recovered(resolution))
+                if imgui_utils.button(f"Recover##{i}", enabled=restored is not None):
+                    self.combined_layers = restored
+                    self.error = ""
+                if restored is None and imgui.is_item_hovered():
+                    imgui.set_tooltip(reason)
             else:
                 if imgui.button(f"X##{i}"):
                     self.cached_layers[:i] = copy.deepcopy(self.combined_layers[:i])
@@ -351,15 +368,14 @@ class MixingModule:
                         continue
                     imgui.text(l1t if l1t else l2t)
                     imgui.next_column()
-                    with imgui_utils.grayed_out(l1t == '' or self.combined_layers[it] == "X"):
-                        clicked, _ = imgui.checkbox(f"##layer1{i}{it}", self.combined_layers[it] == "A")
-                    if clicked and l1t and self.combined_layers[it] != "X":
-                        self.combined_layers[it] = "A"
+                    layer_cut = self.combined_layers[it] == "X"
+                    self._choice(f"##layer1{i}{it}", self.combined_layers[it] == "A",
+                                 self.mixer.assign(self.combined_layers, it, "A"),
+                                 available=bool(l1t) and not layer_cut)
                     imgui.next_column()
-                    with imgui_utils.grayed_out(l2t == '' or self.combined_layers[it] == "X"):
-                        clicked, _ = imgui.checkbox(f"##layer2{i}{it}", self.combined_layers[it] == "B")
-                    if clicked and l2t and self.combined_layers[it] != "X":
-                        self.combined_layers[it] = "B"
+                    self._choice(f"##layer2{i}{it}", self.combined_layers[it] == "B",
+                                 self.mixer.assign(self.combined_layers, it, "B"),
+                                 available=bool(l2t) and not layer_cut)
                     imgui.next_column()
                     imgui.next_column()
 
@@ -369,48 +385,8 @@ class MixingModule:
         imgui.end_group()
 
     def combine_models(self):
-        # find last entry in list that is not "" or "X" which might not be the last entry of the list
-        last_index = 0
-        for i, entry in enumerate(self.combined_layers):
-            if entry != "" and entry != "X":
-                last_index = i
-        last_entry = {self.combined_layers[last_index]: last_index}
-
-        layer1 = extract_conv_names(self.pkl1)
-        layer2 = extract_conv_names(self.pkl2)
-        if last_entry.keys() == {"A"}:
-            # get resolution through regex from last entry
-            img_resolution = int(re.search(r'\d+', layer1[last_entry["A"]]).group())
-        elif last_entry.keys() == {"B"}:
-            img_resolution = int(re.search(r'\d+', layer2[last_entry["B"]]).group())
-        else:
-            raise ValueError("Last entry should be either A or B but is: ", last_entry)
-
-        model_out = custom_stylegan2.Generator(z_dim=self.pkl1.z_dim, w_dim=self.pkl1.w_dim, c_dim=self.pkl1.c_dim,
-                                               img_channels=self.pkl1.img_channels,
-                                               img_resolution=img_resolution)
-
-        dict_dest = model_out.state_dict()
-        # depending on what model is used in the first entry extract the mapping layers from the corresponding model and copy them to the new model
-        if self.combined_layers[0] == "A":
-            mapping_names = extract_mapping_names(self.pkl1)
-            for name in mapping_names:
-                dict_dest[name] = self.pkl1.state_dict()[name]
-        elif self.combined_layers[0] == "B":
-            mapping_names = extract_mapping_names(self.pkl2)
-            for name in mapping_names:
-                dict_dest[name] = self.pkl2.state_dict()[name]
-
-        # iterate over self.combine_channels and copy weights from self.pkl1 or self.pkl2 depending on the value
-        for i, entry in enumerate(self.combined_layers):
-            if entry == "A":
-                dict_dest[layer1[i]] = self.pkl1.state_dict()[layer1[i]]
-            elif entry == "B":
-                dict_dest[layer2[i]] = self.pkl2.state_dict()[layer2[i]]
-
-        model_out_dict = model_out.state_dict()
-        model_out_dict.update(dict_dest)
-        model_out.load_state_dict(dict_dest)
+        model_out = build_mixed_generator({"A": self.pkl1, "B": self.pkl2}, self._new_mixer(),
+                                          self.combined_layers)
         logger.info("Saving mixed model %s", self.output_name)
         data = dict([('G', None), ('D', None), ('G_ema', None)])
 
