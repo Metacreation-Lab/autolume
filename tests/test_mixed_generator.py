@@ -303,6 +303,7 @@ def frame(monkeypatch):
     monkeypatch.setattr(imgui, "is_item_hovered", lambda *args: True)
     monkeypatch.setattr(imgui, "set_tooltip", recorded.tooltips.append)
     monkeypatch.setattr(imgui, "text_wrapped", recorded.texts.append)
+    monkeypatch.setattr(imgui, "text_colored", lambda text, *color: recorded.texts.append(text))
     imgui.new_frame()
     imgui.begin("test")
     yield recorded
@@ -352,10 +353,11 @@ def test_popup_applies_a_click_together_with_the_linked_layers(frame, models):
     assert not module.mixer.conflicts(module.combined_layers)
 
 
-def test_popup_shows_a_failed_build_as_text_instead_of_raising(frame, models, monkeypatch):
+def test_popup_shows_a_failed_build_as_text_instead_of_raising(frame, models, monkeypatch, tmp_path):
     from modules import network_mixing
     module = mixing_module(models["standard"], models["standard2"])
     module.output_name = "mixed"
+    monkeypatch.setattr(network_mixing, "ensure_models_dir", lambda: str(tmp_path))
 
     def fail(*args):
         raise MixError("these do not fit")
@@ -404,3 +406,49 @@ def test_every_selection_the_popup_allows_can_be_built(models, first, second):
         if step % 10 == 0 and any(entry != "X" for entry in selection):
             mixed = build_mixed_generator(generators, mixer, selection)
             assert torch.isfinite(render(mixed)).all()
+
+
+@pytest.fixture
+def saving_module(frame, models, monkeypatch, tmp_path):
+    from modules import network_mixing
+    module = mixing_module(models["standard"], models["standard2"])
+    module.output_name = "mixed"
+    pressed = set()
+    monkeypatch.setattr(network_mixing, "ensure_models_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(network_mixing.imgui_utils, "button",
+                        lambda label, enabled=True, **kwargs: bool(enabled) and label in pressed)
+    return module, pressed, tmp_path / "mixed.pkl"
+
+
+def test_popup_saves_under_a_new_name_and_clears_the_name_field(saving_module, frame):
+    module, pressed, target = saving_module
+    pressed.add("Combine")
+
+    module()
+
+    assert target.exists()
+    assert module.output_name == ""
+    assert not any("already exists" in text for text in frame.texts)
+
+
+def test_popup_warns_before_replacing_an_existing_model(saving_module, frame):
+    module, pressed, target = saving_module
+    target.write_bytes(b"previous model")
+    pressed.add("Combine")
+
+    module()
+
+    assert "mixed.pkl already exists and will be replaced." in frame.texts
+    assert target.read_bytes() == b"previous model"
+    assert module.output_name == "mixed"
+
+
+def test_popup_replaces_an_existing_model_only_through_overwrite(saving_module, frame):
+    module, pressed, target = saving_module
+    target.write_bytes(b"previous model")
+    pressed.update({"Combine", "Overwrite"})
+
+    module()
+
+    assert target.read_bytes() != b"previous model"
+    assert module.output_name == ""

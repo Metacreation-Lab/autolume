@@ -210,13 +210,19 @@ class MixingModule:
             imgui.text(".pkl")
             imgui.same_line()
             buildable = not self.mixer.conflicts(self.combined_layers)
-            if imgui_utils.button("Combine", enabled=self.output_name != "" and buildable):
+            replaces = self.output_name != "" and os.path.exists(self._output_path())
+            if imgui_utils.button("Overwrite" if replaces else "Combine",
+                                  enabled=self.output_name != "" and buildable):
                 try:
                     self.combine_models()
+                    self.output_name = ""
                     imgui.close_current_popup()
                 except MixError as e:
                     logger.error("Could not combine models: %s", e)
                     self.error = str(e)
+            if replaces:
+                imgui.text_colored(f"{self.output_name}.pkl already exists and will be replaced.",
+                                   1.0, 0.5, 0.0, 1.0)
             if self.error:
                 imgui.text_wrapped(self.error)
             if imgui.button("Close"):
@@ -384,13 +390,16 @@ class MixingModule:
             res_exp += 1
         imgui.end_group()
 
+    def _output_path(self):
+        return os.path.join(ensure_models_dir(), self.output_name + ".pkl")
+
     def combine_models(self):
         model_out = build_mixed_generator({"A": self.pkl1, "B": self.pkl2}, self._new_mixer(),
                                           self.combined_layers)
         logger.info("Saving mixed model %s", self.output_name)
         data = dict([('G', None), ('D', None), ('G_ema', None)])
 
-        with open(os.path.join(ensure_models_dir(), self.output_name + ".pkl"), 'wb') as f:
+        with open(self._output_path(), 'wb') as f:
             data['G_ema'] = model_out
             data['G'] = model_out
             data['D'] = self.data2['D']
