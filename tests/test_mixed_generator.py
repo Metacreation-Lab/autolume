@@ -42,6 +42,21 @@ def by_resolution(mixer, selection):
     return {res: "".join(sorted(entries)) for res, entries in sorted(summary.items())}
 
 
+def assert_survives_saving(G):
+    """Saved models are rebuilt from their constructor settings when they are loaded."""
+    import io
+    import pickle
+
+    from torch_utils import legacy
+    stored = io.BytesIO()
+    pickle.dump({"G": G, "G_ema": G, "D": torch.nn.Identity()}, stored)
+    stored.seek(0)
+    loaded = legacy.load_network_pkl(stored, custom=True)["G_ema"]
+    assert loaded.state_dict().keys() == G.state_dict().keys()
+    for name, tensor in G.state_dict().items():
+        assert torch.equal(loaded.state_dict()[name], tensor), name
+
+
 def render(G):
     out = G(torch.zeros(1, G.z_dim), torch.zeros(1, G.c_dim), noise_mode="const")
     return out[0] if isinstance(out, tuple) else out
@@ -184,6 +199,58 @@ def test_build_sizes_the_output_from_the_selected_layers(models):
     assert torch.equal(mixed.mapping.fc0.weight, narrow.mapping.fc0.weight)
     image = render(mixed)
     assert image.shape == (1, 3, 64, 64) and torch.isfinite(image).all()
+    assert_survives_saving(mixed)
+
+
+def test_build_keeps_the_truncation_centre_and_noise_of_the_sources(models):
+    first, second = models["standard"], models["standard2"]
+    first.mapping.w_avg.copy_(torch.linspace(-1, 1, 8))
+    mixer = mixer_for(first, second)
+    selection, _ = mixer.switch(mixer.default(), at(mixer, "B", 32), "B")
+
+    mixed = build_mixed_generator({"A": first, "B": second}, mixer, selection)
+
+    assert torch.equal(mixed.mapping.w_avg, first.mapping.w_avg)
+    assert torch.equal(mixed.synthesis.b16.conv1.noise_const, first.synthesis.b16.conv1.noise_const)
+    assert torch.equal(mixed.synthesis.b32.conv0.noise_const, second.synthesis.b32.conv0.noise_const)
+    assert not torch.equal(first.synthesis.b32.conv0.noise_const, second.synthesis.b32.conv0.noise_const)
+    assert all(parameter.requires_grad for parameter in mixed.parameters())
+
+
+def test_build_takes_the_mapping_network_from_the_model_of_the_first_layer(models):
+    plain = models["standard"]
+    conditional = generator(STANDARD, c_dim=5)
+    deep = custom_stylegan2.Generator(z_dim=8, c_dim=0, w_dim=8, img_channels=3, img_resolution=64,
+                                      mapping_kwargs={"num_layers": 4},
+                                      synthesis_kwargs={"channels_dict": dict(STANDARD)})
+
+    for first, second in ((plain, conditional), (conditional, plain), (plain, deep), (deep, plain)):
+        mixer = mixer_for(first, second)
+        for selection in (mixer.default(), mixer.switch(mixer.default(), at(mixer, "B", 4), "B")[0]):
+            source = first if selection[0] == "A" else second
+
+            mixed = build_mixed_generator({"A": first, "B": second}, mixer, selection)
+
+            assert (mixed.c_dim, mixed.mapping.num_layers) == (source.c_dim, source.mapping.num_layers)
+            assert mixed.mapping.state_dict().keys() == source.mapping.state_dict().keys()
+            assert mixed.mapping.num_ws == mixed.synthesis.num_ws
+            assert torch.isfinite(render(mixed)).all()
+            assert_survives_saving(mixed)
+
+
+def test_build_adjusts_the_mapping_network_to_a_shorter_output(models):
+    standard = models["standard"]
+    mixer = mixer_for(standard, standard)
+    selection = mixer.default()
+    start = at(mixer, "A", 32)[0]
+    selection = selection[:start] + ["X"] * (len(selection) - start)
+
+    mixed = build_mixed_generator({"A": standard, "B": standard}, mixer, selection)
+
+    assert mixed.img_resolution == 16
+    assert mixed.mapping.num_ws == mixed.num_ws < standard.num_ws
+    assert standard.mapping.num_ws == standard.num_ws
+    assert render(mixed).shape == (1, 3, 16, 16)
 
 
 def test_build_refuses_a_selection_that_does_not_fit(models):

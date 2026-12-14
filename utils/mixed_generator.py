@@ -151,22 +151,34 @@ def build_mixed_generator(generators, mixer, selection):
         channels[res] = widths[res]
         res *= 2
 
-    first = generators["A"]
-    mixed = custom_stylegan2.Generator(z_dim=first.z_dim, w_dim=first.w_dim, c_dim=first.c_dim,
-                                       img_channels=first.img_channels, img_resolution=img_resolution,
+    # The mapping network follows the model that provides the first layer: same depth and
+    # conditioning, and all of its state, including the truncation centre (w_avg). Its
+    # settings go through the constructor because loading a pickle rebuilds the generator
+    # from them.
+    mapping_source = generators[selection[active[0]]]
+    mapping_kwargs = dict(getattr(mapping_source, "init_kwargs", {}).get("mapping_kwargs", {}))
+    mapping_kwargs["num_layers"] = mapping_source.mapping.num_layers
+    mixed = custom_stylegan2.Generator(z_dim=mapping_source.z_dim, w_dim=mapping_source.w_dim,
+                                       c_dim=mapping_source.c_dim,
+                                       img_channels=generators["A"].img_channels, img_resolution=img_resolution,
+                                       mapping_kwargs=mapping_kwargs,
                                        synthesis_kwargs={"channels_dict": channels})
 
-    weights = {}
-    mapping_source = generators[selection[0]] if selection[0] in MODELS else first
+    weights = {"mapping." + name: tensor for name, tensor in mapping_source.mapping.state_dict().items()}
+    provider = {}
     source_state = {model: generator.state_dict() for model, generator in generators.items()}
-    mapping_state = mapping_source.state_dict()
-    for name, _ in mapping_source.named_parameters():
-        if "mapping" in name:
-            weights[name] = mapping_state[name]
     for index in active:
         model = selection[index]
         name = mixer.names[model][index]
         weights[name] = source_state[model][name]
+        provider[name] = model
+    # Buffers such as the constant noise follow the model their layer's weight came from.
+    for name, _ in mixed.synthesis.named_buffers(prefix="synthesis"):
+        model = provider.get(name.rsplit(".", 1)[0] + ".weight")
+        if model is not None and name in source_state[model]:
+            buffer = source_state[model][name]
+            if buffer.shape == mixed.state_dict()[name].shape:
+                weights[name] = buffer
 
     state = mixed.state_dict()
     unfit = [name for name, tensor in weights.items()
