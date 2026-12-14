@@ -6,6 +6,7 @@ import pytest
 
 try:
     from modules import visualizer
+    from utils.gui_utils import glfw_window
 except Exception as err:  # pylint: disable=broad-except
     pytest.skip(f"the window modules cannot be imported here: {err}", allow_module_level=True)
 
@@ -85,6 +86,7 @@ class Preview(visualizer.Visualizer):
 def gl(monkeypatch):
     fake = RecordingGL()
     monkeypatch.setattr(visualizer, "gl", fake)
+    monkeypatch.setattr(glfw_window, "gl", fake)
     return fake
 
 
@@ -163,3 +165,40 @@ def test_fullscreen_window_creation_returns_to_the_main_context_when_setup_fails
     assert created is None
     assert windows.switches == [PREVIEW, MAIN]
     assert windows.destroyed == [PREVIEW]
+
+
+def main_window():
+    window = glfw_window.GlfwWindow.__new__(glfw_window.GlfwWindow)
+    window._glfw_window = MAIN
+    window._drawing_frame = False
+    window._frame_start_time = None
+    window._fps_limit = None
+    window._frame_delta = 0
+    return window
+
+
+def test_frame_start_fails_clearly_when_the_main_context_cannot_be_activated(monkeypatch, gl):
+    windows = Windows(monkeypatch, size=(800, 600))
+    windows.current = PREVIEW
+    windows.activation_works = False
+
+    with pytest.raises(RuntimeError) as raised:
+        main_window().begin_frame()
+
+    message = str(raised.value)
+    assert "Could not activate the main window's OpenGL context" in message
+    assert "The handle is invalid" in message
+    assert gl.calls == []
+
+
+def test_frame_start_proceeds_when_the_main_context_is_current(monkeypatch, gl):
+    windows = Windows(monkeypatch, size=(800, 600))
+    windows.current = PREVIEW
+    monkeypatch.setattr(glfw_window.glfw, "get_framebuffer_size", lambda window: (800, 600))
+    monkeypatch.setattr(glfw_window.GlfwWindow, "content_width", 800, raising=False)
+    monkeypatch.setattr(glfw_window.GlfwWindow, "content_height", 600, raising=False)
+
+    main_window().begin_frame()
+
+    assert windows.current is MAIN
+    assert "glMatrixMode" in gl.calls

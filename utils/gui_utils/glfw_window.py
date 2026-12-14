@@ -6,6 +6,7 @@
 # distribution of this software and related documentation without an express
 # license agreement from NVIDIA CORPORATION is strictly prohibited.
 
+import ctypes
 import logging
 import os
 import sys
@@ -25,6 +26,10 @@ def _wayland_session():
     return sys.platform == 'linux' and bool(os.environ.get('WAYLAND_DISPLAY'))
 
 #----------------------------------------------------------------------------
+
+def _window_address(window):
+    return ctypes.cast(window, ctypes.c_void_p).value if window else None
+
 
 class GlfwWindow: # pylint: disable=too-many-public-methods
     def __init__(self, *, title='GlfwWindow', window_width=1920, window_height=1080, deferred_show=True, close_on_esc=True):
@@ -262,6 +267,20 @@ class GlfwWindow: # pylint: disable=too-many-public-methods
         if self._glfw_window is not None:
             glfw.make_context_current(self._glfw_window)
 
+    def _require_current_context(self):
+        # GLFW reports a failed context switch as a warning and leaves whichever context
+        # was current. Drawing the frame into it would fail later with an unrelated error.
+        current = glfw.get_current_context()
+        if _window_address(current) == _window_address(self._glfw_window):
+            return
+        _, description = glfw.get_error()
+        if isinstance(description, bytes):
+            description = description.decode(errors='replace')
+        raise RuntimeError(
+            "Could not activate the main window's OpenGL context. "
+            "This can follow a display or graphics driver change. "
+            f"GLFW reported: {description or 'no error'}")
+
     def begin_frame(self):
         # End previous frame.
         if self._drawing_frame:
@@ -283,6 +302,7 @@ class GlfwWindow: # pylint: disable=too-many-public-methods
         # Begin frame.
         self._drawing_frame = True
         self.make_context_current()
+        self._require_current_context()
 
         # Initialize GL state. The viewport covers the framebuffer, which is larger
         # than the window on scaled (retina) displays; the projection below keeps
