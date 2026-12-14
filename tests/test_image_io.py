@@ -61,6 +61,58 @@ def test_every_source_mode_converts_to_rgba(tmp_path, source_mode):
     assert image[0, 0].tolist() == [255, 255, 255, 255]
 
 
+def _ramp16():
+    return np.linspace(0, 65535, 16 * 8).astype(np.uint16).reshape(16, 8)
+
+
+def test_16_bit_greyscale_png_is_scaled_not_clipped(tmp_path):
+    path = tmp_path / "grey16.png"
+    ramp = _ramp16()
+    PIL.Image.fromarray(ramp).save(path)
+
+    image = read_image(path)
+
+    assert image.dtype == np.uint8
+    assert np.array_equal(image[:, :, 0], ramp >> 8)
+    assert np.array_equal(image[:, :, 0], image[:, :, 2])
+
+
+def test_16_bit_greyscale_png_honours_exif_orientation(tmp_path):
+    path = tmp_path / "grey16.png"
+    exif = PIL.Image.Exif()
+    exif[0x0112] = 6
+    PIL.Image.fromarray(_ramp16()).save(path, exif=exif)
+
+    image = read_image(path)
+
+    assert image.shape == (8, 16, 3)
+    assert image.max() == 255
+
+
+@pytest.mark.parametrize("channels", [3, 4])
+def test_16_bit_colour_png_is_scaled_not_clipped(tmp_path, channels):
+    import cv2
+    path = tmp_path / "colour16.png"
+    ramp = _ramp16()
+    bgr = np.dstack([ramp, ramp[::-1], ramp.T.reshape(16, 8)] + [ramp] * (channels - 3))
+    path.write_bytes(cv2.imencode(".png", bgr)[1].tobytes())
+
+    image = read_image(path)
+
+    assert np.array_equal(image, (bgr[:, :, 2::-1] >> 8).astype(np.uint8))
+
+
+def test_single_channel_array_is_written_as_greyscale(tmp_path):
+    path = tmp_path / "grey.png"
+    grey = _gradient(1)
+
+    write_image(path, grey)
+
+    with PIL.Image.open(path) as saved:
+        assert saved.mode == "L"
+    assert np.array_equal(read_image(path, "L"), grey[:, :, 0])
+
+
 def test_read_image_returns_a_writable_array(tmp_path):
     path = tmp_path / "image.png"
     write_image(path, _gradient(4))
