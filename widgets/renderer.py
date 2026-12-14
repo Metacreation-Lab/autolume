@@ -12,7 +12,6 @@ import logging
 import copy
 import time
 import traceback
-import re
 import numpy as np
 import torch
 import torch.fft
@@ -28,6 +27,7 @@ from torch_utils import legacy
 from architectures import custom_stylegan2
 from modules.network_mixing import extract_conv_names, extract_mapping_names
 from utils.model_dir import ensure_models_dir
+from utils.model_mixing import is_mixable, layer_resolution
 import os
 import pickle
 
@@ -243,6 +243,8 @@ class Renderer:
         self.pkl2 = ""
         self.G2 = None
         self.G_mixed = None
+        self._mixable = False
+        self._mixable_key = None  # (pkl, pkl2) the cached answer is for
         self.combined_layers = []
         self.model_changed = False
         self._applied_module_state = None  # (net, global_noise, noise_adjustments, ratios)
@@ -473,6 +475,8 @@ class Renderer:
                 res.g1_layers = self.get_layers(self.G.synthesis)
             if self.G2 is not None:
                 res.g2_layers = self.get_layers(self.G2.synthesis)
+                if not self._models_mixable():
+                    self.G_mixed = None
 
             if not (combined_layers == self.combined_layers):
                 if not self.og_state is None:
@@ -660,6 +664,16 @@ class Renderer:
     def get_layers(self, net):
         return [name for name, weight in net.named_parameters()]
 
+    def _models_mixable(self):
+        """Whether the loaded pair of models can be mixed; cached per pair."""
+        key = (self.pkl, self.pkl2)
+        if key != self._mixable_key:
+            self._mixable = (self.G is not None and self.G2 is not None
+                             and is_mixable(self.get_layers(self.G.synthesis))
+                             and is_mixable(self.get_layers(self.G2.synthesis)))
+            self._mixable_key = key
+        return self._mixable
+
     def release_upscaler(self, forget_failure=False):
         """Drop the loaded upscaler so its weights leave the GPU."""
         self._upscaler = None
@@ -743,7 +757,7 @@ class Renderer:
             self._submodule_names = (net, submodule_names)
         unique_names = set()
         layers = []
-        if not (self.G2 is None) and self.model_changed and len(combined_layers):
+        if not (self.G2 is None) and self.model_changed and len(combined_layers) and self._models_mixable():
             net_state = self.G.state_dict()
             net2_state = self.G2.state_dict()
 
@@ -757,9 +771,9 @@ class Renderer:
             layer2 = extract_conv_names(self.G2)
             if last_entry.keys() == {"A"}:
                 # get resolution through regex from last entry
-                img_resolution = int(re.search(r'\d+', layer1[last_entry["A"]]).group())
+                img_resolution = layer_resolution(layer1[last_entry["A"]])
             elif last_entry.keys() == {"B"}:
-                img_resolution = int(re.search(r'\d+', layer2[last_entry["B"]]).group())
+                img_resolution = layer_resolution(layer2[last_entry["B"]])
             else:
                 raise ValueError("Last entry should be either A or B but is: ", last_entry)
 
@@ -767,10 +781,10 @@ class Renderer:
             new_channels_dict = {}
             for i, entry in enumerate(self.combined_layers):
                 if entry == "A":
-                    cur_res = int(re.search(r'\d+', layer1[i]).group())
+                    cur_res = layer_resolution(layer1[i])
                     new_channels_dict[cur_res] = self.G.synthesis.channels_dict[cur_res]
                 elif entry == "B":
-                    cur_res = int(re.search(r'\d+', layer2[i]).group())
+                    cur_res = layer_resolution(layer2[i])
                     new_channels_dict[cur_res] = self.G2.synthesis.channels_dict[cur_res]
                 elif entry == "X":
                     pass

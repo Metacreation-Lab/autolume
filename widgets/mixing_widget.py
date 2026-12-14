@@ -5,6 +5,7 @@ import numpy as np
 
 from utils.gui_utils import imgui_utils
 from utils.model_dir import resolve_pkl
+from utils.model_mixing import UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
 
 try:
     import cPickle as pickle
@@ -12,7 +13,6 @@ except ModuleNotFoundError:
     import pickle
 
 import os
-import re
 
 from widgets.model_input_widget import ModelInputWidget
 
@@ -46,6 +46,9 @@ class MixingWidget:
     @imgui_utils.scoped_by_object_id
     def __call__(self, show):
         if show:
+            result = self.viz.result
+            has_layers = "g2_layers" in result and "g1_layers" in result
+            unsupported = has_layers and not (is_mixable(result.g1_layers) and is_mixable(result.g2_layers))
             _, self.mixing = imgui.checkbox("##mixingwidget_ckb", self.mixing)
             imgui.same_line()
             model_changed, self.model_pth = self.model_input(self.model_pth,
@@ -63,11 +66,18 @@ class MixingWidget:
             imgui.same_line()
             imgui.text(".pkl")
             imgui.same_line()
-            if imgui_utils.button("Save##mixing widget", enabled=self.output_name != ""):
+            if imgui_utils.button("Save##mixing widget", enabled=self.output_name != "" and not unsupported):
                 self._save = True
-            
+
             imgui.separator()
-            if "g2_layers" in self.viz.result and "g1_layers" in self.viz.result:
+            if unsupported:
+                self.layer1 = []
+                self.layer2 = []
+                self.combined_layers = []
+                self.cached_layers = []
+                self.collapsed = []
+                imgui.text(UNSUPPORTED_MESSAGE)
+            elif has_layers:
                 layers1 = self.viz.result.g1_layers
                 layers2 = self.viz.result.g2_layers
 
@@ -122,9 +132,9 @@ class MixingWidget:
             l1_res = 0
             l2_res = 0
             if l1:
-                l1_res = int(re.search(r'\d+', l1).group())
+                l1_res = layer_resolution(l1)
             if l2:
-                l2_res = int(re.search(r'\d+', l2).group())
+                l2_res = layer_resolution(l2)
 
             if l1_res == resolution or l2_res == resolution:
                 imgui.begin_child(f"##{resolution}_global", 0, 14 * 16 if self.collapsed[i] == "v" else 14 * 2.3, border=True,
@@ -141,10 +151,10 @@ class MixingWidget:
                     layer1_matches, layer2_matches = [], []
                     for k, (layer1tmp, layer2_tmp) in enumerate(zip(layer1, layer2)):
                         if layer1tmp:
-                            if int(re.search(r'\d+', layer1tmp).group()) == resolution:
+                            if layer_resolution(layer1tmp) == resolution:
                                 layer1_matches += [k]
                         if layer2_tmp:
-                            if int(re.search(r'\d+', layer2_tmp).group()) == resolution:
+                            if layer_resolution(layer2_tmp) == resolution:
                                 layer2_matches += [k]
                     ckb_display = "A"
                     if all(np.array(self.combined_layers)[layer1_matches] == "A") and len(np.array(self.combined_layers)[layer1_matches]):
@@ -163,7 +173,7 @@ class MixingWidget:
                         self.combined_layers[i] = "A"
                         for j in range(i + 1, len(self.combined_layers)):
                             if layer1[j]:
-                                res = int(re.search(r'\d+', layer1[j]).group())
+                                res = layer_resolution(layer1[j])
                                 if res == resolution and layer1[j]:
                                     self.combined_layers[j] = "A"
                     imgui.same_line(imgui.get_content_region_available_width() // 3 * 2)
@@ -173,7 +183,7 @@ class MixingWidget:
                         self.combined_layers[i] = "B"
                         for j in range(i + 1, len(self.combined_layers)):
                             if layer2[j]:
-                                res = int(re.search(r'\d+', layer2[j]).group())
+                                res = layer_resolution(layer2[j])
                                 if res == resolution and layer2[j]:
                                     self.combined_layers[j] = "B"
                     imgui.same_line(imgui.get_content_region_available_width() -self.viz.app.button_w)
@@ -184,9 +194,9 @@ class MixingWidget:
                                 res1 = 0
                                 res2 = 0
                                 if l1:
-                                    res1 = int(re.search(r'\d+', l1).group())
+                                    res1 = layer_resolution(l1)
                                 if l2:
-                                    res2 = int(re.search(r'\d+', l2).group())
+                                    res2 = layer_resolution(l2)
                                 if res1 == resolution * 2 or res2 == resolution * 2:
                                     self.combined_layers[:j] = copy.deepcopy(self.cached_layers[:j])
                                     break
@@ -207,9 +217,9 @@ class MixingWidget:
                                 res1 = 0
                                 res2 = 0
                                 if l1:
-                                    res1 = int(re.search(r'\d+', l1).group())
+                                    res1 = layer_resolution(l1)
                                 if l2:
-                                    res2 = int(re.search(r'\d+', l2).group())
+                                    res2 = layer_resolution(l2)
                                 if res1 == resolution * 2 or res2 == resolution * 2:
                                     self.combined_layers[:j] = copy.deepcopy(self.cached_layers[:j])
                                     break
@@ -225,9 +235,9 @@ class MixingWidget:
                         l1t_res = 0
                         l2t_res = 0
                         if l1t:
-                            l1t_res = int(re.search(r'\d+', l1t).group())
+                            l1t_res = layer_resolution(l1t)
                         if l2t:
-                            l2t_res = int(re.search(r'\d+', l2t).group())
+                            l2t_res = layer_resolution(l2t)
                         if l1t_res == resolution or l2t_res == resolution:
                             imgui.text(l1t if l1t else l2t)
                             imgui.same_line((imgui.get_content_region_available_width() // 3) + imgui.get_style().scrollbar_size - imgui.get_style().item_spacing[0] * 2)

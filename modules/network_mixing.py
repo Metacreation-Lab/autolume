@@ -9,11 +9,11 @@ from torch_utils import legacy
 from architectures import custom_stylegan2
 from utils.gui_utils import imgui_utils
 from utils.model_dir import ensure_models_dir, resolve_pkl
+from utils.model_mixing import UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
 from widgets.model_input_widget import ModelInputWidget
 import pickle
 
 import os
-import re
 from widgets.help_icon_widget import HelpIconWidget
 
 logger = logging.getLogger(__name__)
@@ -191,28 +191,31 @@ class MixingModule:
             layer1 = extract_conv_names(self.pkl1)
             layer2 = extract_conv_names(self.pkl2)
 
-            # pad the smaller list with empty strings
-            if len(layer1) > len(layer2):
-                layer2 = layer2 + [''] * (len(layer1) - len(layer2))
-            elif len(layer2) > len(layer1):
-                layer1 = layer1 + [''] * (len(layer2) - len(layer1))
+            if is_mixable(layer1) and is_mixable(layer2):
+                # pad the smaller list with empty strings
+                if len(layer1) > len(layer2):
+                    layer2 = layer2 + [''] * (len(layer1) - len(layer2))
+                elif len(layer2) > len(layer1):
+                    layer1 = layer1 + [''] * (len(layer2) - len(layer1))
 
-            self.display_layers(layer1, layer2)
+                self.display_layers(layer1, layer2)
 
-            imgui.separator()
+                imgui.separator()
 
-            _, self.output_name = imgui_utils.input_text("##network_mixing_pkl",
-                                                        self.output_name,
-                                                        1024,
-                                                        help_text="Name of the output model",
-                                                        width=input_width,
-                                                        flags=(imgui.INPUT_TEXT_AUTO_SELECT_ALL))
-            imgui.same_line()
-            imgui.text(".pkl")
-            imgui.same_line()
-            if imgui_utils.button("Combine", enabled=self.output_name != ""):
-                self.combine_models()
-                imgui.close_current_popup()
+                _, self.output_name = imgui_utils.input_text("##network_mixing_pkl",
+                                                            self.output_name,
+                                                            1024,
+                                                            help_text="Name of the output model",
+                                                            width=input_width,
+                                                            flags=(imgui.INPUT_TEXT_AUTO_SELECT_ALL))
+                imgui.same_line()
+                imgui.text(".pkl")
+                imgui.same_line()
+                if imgui_utils.button("Combine", enabled=self.output_name != ""):
+                    self.combine_models()
+                    imgui.close_current_popup()
+            else:
+                imgui.text(UNSUPPORTED_MESSAGE)
             if imgui.button("Close"):
                 imgui.close_current_popup()
 
@@ -248,8 +251,8 @@ class MixingModule:
 
         for i, (l1, l2) in enumerate(zip(layer1, layer2)):
             resolution = 2 ** res_exp
-            l1_res = int(re.search(r'\d+', l1).group()) if l1 else 0
-            l2_res = int(re.search(r'\d+', l2).group()) if l2 else 0
+            l1_res = layer_resolution(l1) if l1 else 0
+            l2_res = layer_resolution(l2) if l2 else 0
 
             if l1_res != resolution and l2_res != resolution:
                 continue
@@ -277,16 +280,16 @@ class MixingModule:
             def matches_for_res(res):
                 m1, m2 = [], []
                 for k, (a, b) in enumerate(zip(layer1, layer2)):
-                    if a and int(re.search(r'\d+', a).group()) == res:
+                    if a and layer_resolution(a) == res:
                         m1 += [k]
-                    if b and int(re.search(r'\d+', b).group()) == res:
+                    if b and layer_resolution(b) == res:
                         m2 += [k]
                 return m1, m2
 
             def do_recover(res):
                 for j, (a, b) in enumerate(zip(layer1, layer2)):
-                    r1 = int(re.search(r'\d+', a).group()) if a else 0
-                    r2 = int(re.search(r'\d+', b).group()) if b else 0
+                    r1 = layer_resolution(a) if a else 0
+                    r2 = layer_resolution(b) if b else 0
                     if r1 == res * 2 or r2 == res * 2:
                         self.combined_layers[:j] = copy.deepcopy(self.cached_layers[:j])
                         return
@@ -319,7 +322,7 @@ class MixingModule:
                 self.combined_layers[i] = "A"
                 for j in range(i + 1, len(self.combined_layers)):
                     if layer1[j]:
-                        r = int(re.search(r'\d+', layer1[j]).group())
+                        r = layer_resolution(layer1[j])
                         if r == resolution:
                             self.combined_layers[j] = "A"
             imgui.next_column()
@@ -329,7 +332,7 @@ class MixingModule:
                 self.combined_layers[i] = "B"
                 for j in range(i + 1, len(self.combined_layers)):
                     if layer2[j]:
-                        r = int(re.search(r'\d+', layer2[j]).group())
+                        r = layer_resolution(layer2[j])
                         if r == resolution:
                             self.combined_layers[j] = "B"
             imgui.next_column()
@@ -345,8 +348,8 @@ class MixingModule:
 
             if self.collapsed[i] == "v":
                 for it, (l1t, l2t) in enumerate(zip(layer1, layer2)):
-                    r1 = int(re.search(r'\d+', l1t).group()) if l1t else 0
-                    r2 = int(re.search(r'\d+', l2t).group()) if l2t else 0
+                    r1 = layer_resolution(l1t) if l1t else 0
+                    r2 = layer_resolution(l2t) if l2t else 0
                     if r1 != resolution and r2 != resolution:
                         continue
                     imgui.text(l1t if l1t else l2t)
@@ -380,9 +383,9 @@ class MixingModule:
         layer2 = extract_conv_names(self.pkl2)
         if last_entry.keys() == {"A"}:
             # get resolution through regex from last entry
-            img_resolution = int(re.search(r'\d+', layer1[last_entry["A"]]).group())
+            img_resolution = layer_resolution(layer1[last_entry["A"]])
         elif last_entry.keys() == {"B"}:
-            img_resolution = int(re.search(r'\d+', layer2[last_entry["B"]]).group())
+            img_resolution = layer_resolution(layer2[last_entry["B"]])
         else:
             raise ValueError("Last entry should be either A or B but is: ", last_entry)
 

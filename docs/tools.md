@@ -40,7 +40,7 @@ Video files keep their frame rate and their audio track. Processing runs in the 
 
 ## Model Mixing
 
-This tool provides the ability to mix two trained models to make a new model. It works based on selecting parts of one model and parts of a different model, thereby mixing the features of the two models.
+This tool provides the ability to mix two trained models to make a new model. It works based on selecting parts of one model and parts of a different model, thereby mixing the features of the two models. Mixing works with StyleGAN2 models only; StyleGAN3 models cannot be mixed.
 
 ![](assets/offline-modules-model-mixing-01.png)
 
