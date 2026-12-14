@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 import av
-import cv2
 import numpy as np
+
+from utils.image_io import write_image
 
 
 logger = logging.getLogger(__name__)
@@ -135,11 +136,12 @@ def extract_frames(path, interval, out_dir, name_prefix, on_progress=None,
                 if timestamp + _EPS < next_sample:
                     continue
                 next_sample = timestamp + interval
+                frame_path = os.path.join(out_dir, f'{name_prefix}_frame_{written + 1:05d}.jpg')
+                try:
+                    write_image(frame_path, frame.to_ndarray(format='rgb24'), quality=90)
+                except OSError as e:
+                    raise VideoIOError(f'Cannot write "{frame_path}": {e}') from e
                 written += 1
-                cv2.imwrite(
-                    os.path.join(out_dir, f'{name_prefix}_frame_{written:05d}.jpg'),
-                    frame.to_ndarray(format='bgr24'),
-                    [cv2.IMWRITE_JPEG_QUALITY, 90])
                 if on_progress is not None:
                     on_progress(written, timestamp)
         except av.FFmpegError as e:
