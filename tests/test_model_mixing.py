@@ -2,7 +2,7 @@ import imgui
 import pytest
 
 import dnnlib
-from utils.model_mixing import UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
+from utils.model_mixing import LOAD_FAILED_MESSAGE, UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
 
 # Parameter names as Renderer.get_layers(G.synthesis) reports them for real pickles.
 STYLEGAN2 = [
@@ -101,61 +101,133 @@ def frame(monkeypatch):
         pass
 
 
-def _mixing_widget(main, second):
+def _mixing_widget(main, validated=None):
+    """Widget with a main model rendered and, optionally, a validated second model."""
     from widgets.mixing_widget import MixingWidget
     viz = dnnlib.EasyDict(app=App(), args=dnnlib.EasyDict(pkl="main.pkl"), result=dnnlib.EasyDict())
     viz.result.g1_layers = list(main)
-    if second is not None:
-        viz.result.g2_layers = list(second)
     widget = MixingWidget(viz)
-    widget.model_pth = "" if second is None else "second.pkl"
+    if validated is not None:
+        widget.model_pth = "second.pkl"
+        _renderer_loaded(viz, "second.pkl", validated)
     return viz, widget
 
 
-@pytest.mark.parametrize("main, second", [
-    (STYLEGAN3, STYLEGAN2),
-    (STYLEGAN2, STYLEGAN3),
-    (STYLEGAN3, STYLEGAN3),
-])
-def test_mixing_widget_shows_a_message_for_stylegan3(frame, main, second):
-    viz, widget = _mixing_widget(main, second)
+def _renderer_loaded(viz, path, layers):
+    viz.result.pkl2 = path
+    viz.result.g2_layers = list(layers)
+
+
+def test_picked_model_is_sent_to_the_renderer_but_not_shown_until_validated(frame):
+    viz, widget = _mixing_widget(STYLEGAN2)
+    widget._request_model("picked.pkl")
+    picked = widget._candidate
 
     widget(True)
 
-    assert UNSUPPORTED_MESSAGE in frame
-    assert viz.args.combined_layers == []
+    assert widget.model_pth == ""
+    assert viz.args.pkl2 == picked
 
 
-def test_mixing_widget_lists_layers_for_a_stylegan2_pair(frame):
-    viz, widget = _mixing_widget(STYLEGAN2, STYLEGAN2_LARGER)
+def test_picked_stylegan2_model_is_accepted_once_the_renderer_loaded_it(frame):
+    viz, widget = _mixing_widget(STYLEGAN2)
+    widget._request_model("picked.pkl")
+    picked = widget._candidate
+    _renderer_loaded(viz, picked, STYLEGAN2_LARGER)
 
     widget(True)
 
+    assert widget.model_pth == picked
+    assert viz.args.pkl2 == picked
     assert UNSUPPORTED_MESSAGE not in frame
-    assert "Resolution 4 x 4" in frame
     assert "Resolution 16 x 16" in frame
     extra = len(STYLEGAN2_LARGER) - len(STYLEGAN2)
     assert viz.args.combined_layers == ["A"] * len(STYLEGAN2) + ["B"] * extra
 
 
+@pytest.mark.parametrize("main, picked_layers", [
+    (STYLEGAN2, STYLEGAN3),
+    (STYLEGAN3, STYLEGAN2),
+    (STYLEGAN3, STYLEGAN3),
+])
+def test_unsupported_pick_shows_a_popup_and_leaves_the_field_empty(frame, main, picked_layers):
+    viz, widget = _mixing_widget(main)
+    widget._request_model("picked.pkl")
+    _renderer_loaded(viz, widget._candidate, picked_layers)
+
+    widget(True)
+
+    assert UNSUPPORTED_MESSAGE in frame
+    assert widget.model_pth == ""
+    assert viz.args.pkl2 == ""
+    assert viz.args.combined_layers == []
+
+
+def test_unsupported_pick_keeps_the_previous_second_model(frame):
+    viz, widget = _mixing_widget(STYLEGAN2, validated=STYLEGAN2_LARGER)
+    widget._request_model("picked.pkl")
+    _renderer_loaded(viz, widget._candidate, STYLEGAN3)
+
+    widget(True)
+
+    assert UNSUPPORTED_MESSAGE in frame
+    assert widget.model_pth == "second.pkl"
+    assert viz.args.pkl2 == "second.pkl"
+
+
+def test_pick_that_fails_to_load_shows_a_popup_and_leaves_the_field_empty(frame):
+    viz, widget = _mixing_widget(STYLEGAN2)
+    widget._request_model("broken.pkl")
+    viz.result.pkl2_error = widget._candidate
+
+    widget(True)
+
+    assert LOAD_FAILED_MESSAGE in frame
+    assert widget.model_pth == ""
+    assert viz.args.pkl2 == ""
+
+
+def test_second_model_is_removed_when_the_main_model_becomes_stylegan3(frame):
+    viz, widget = _mixing_widget(STYLEGAN2, validated=STYLEGAN2_LARGER)
+    widget(True)
+    assert UNSUPPORTED_MESSAGE not in frame
+
+    viz.result.g1_layers = list(STYLEGAN3)
+    widget(True)
+
+    assert UNSUPPORTED_MESSAGE in frame
+    assert widget.model_pth == ""
+    assert viz.args.pkl2 == ""
+    assert viz.args.combined_layers == []
+
+
+def test_second_model_is_removed_even_when_the_header_is_collapsed(frame):
+    viz, widget = _mixing_widget(STYLEGAN3, validated=STYLEGAN2)
+
+    widget(False)
+
+    assert widget.model_pth == ""
+    assert viz.args.pkl2 == ""
+
+
+def test_clearing_the_field_needs_no_validation(frame):
+    viz, widget = _mixing_widget(STYLEGAN2, validated=STYLEGAN2_LARGER)
+
+    widget._request_model("")
+    widget(True)
+
+    assert widget.model_pth == ""
+    assert viz.args.pkl2 == ""
+
+
 @pytest.mark.parametrize("main", [STYLEGAN2, STYLEGAN3])
 def test_mixing_widget_draws_nothing_without_a_second_model(frame, main):
-    viz, widget = _mixing_widget(main, None)
+    viz, widget = _mixing_widget(main)
 
     widget(True)
 
     assert UNSUPPORTED_MESSAGE not in frame
     assert viz.args.combined_layers == []
-
-
-def test_mixing_widget_recovers_when_a_stylegan2_pair_returns(frame):
-    viz, widget = _mixing_widget(STYLEGAN3, STYLEGAN2)
-    widget(True)
-
-    viz.result.g1_layers = list(STYLEGAN2)
-    widget(True)
-
-    assert viz.args.combined_layers == ["A"] * len(STYLEGAN2)
 
 
 class FakeGenerator:
@@ -166,24 +238,78 @@ class FakeGenerator:
         return [(name, None) for name in self.names]
 
 
-@pytest.mark.parametrize("first, second", [
-    (STYLEGAN3, STYLEGAN2),
-    (STYLEGAN2, STYLEGAN3),
-    (STYLEGAN3, STYLEGAN3),
-])
-def test_mixing_module_combine_popup_shows_a_message_for_stylegan3(frame, monkeypatch, first, second):
+@pytest.fixture
+def mixing_module(frame, monkeypatch):
     from modules import network_mixing
     module = network_mixing.MixingModule(dnnlib.EasyDict(app=App()))
-    module.model1, module.pkl1 = "first.pkl", FakeGenerator(first)
-    module.model2, module.pkl2 = "second.pkl", FakeGenerator(second)
-    real_button = network_mixing.imgui_utils.button
+    loadable = {}
 
-    def press_combine(label, *args, **kwargs):
-        real_button(label, *args, **kwargs)
-        return label == "Combine"
+    def get_network(pkl, key):
+        outcome = loadable[pkl.replace('\\', '/').split('/')[-1]]
+        return outcome if isinstance(outcome, Exception) else (outcome, {"D": None})
 
-    monkeypatch.setattr(network_mixing.imgui_utils, "button", press_combine)
+    monkeypatch.setattr(module, "get_network", get_network)
+    return module, loadable
 
+
+def test_mixing_module_accepts_a_stylegan2_model(mixing_module, frame):
+    module, loadable = mixing_module
+    loadable["good.pkl"] = FakeGenerator(STYLEGAN2)
+
+    module.load_pkl("good.pkl", 1)
+    module()
+
+    assert module.model1.endswith("good.pkl")
+    assert module.pkl1 is loadable["good.pkl"]
+    assert UNSUPPORTED_MESSAGE not in frame
+
+
+@pytest.mark.parametrize("slot", [1, 2])
+def test_mixing_module_rejects_a_stylegan3_model_with_a_popup(mixing_module, frame, slot):
+    module, loadable = mixing_module
+    loadable["good.pkl"] = FakeGenerator(STYLEGAN2)
+    loadable["sg3.pkl"] = FakeGenerator(STYLEGAN3)
+    module.load_pkl("good.pkl", slot)
+    previous = module.model1 if slot == 1 else module.model2
+
+    module.load_pkl("sg3.pkl", slot)
     module()
 
     assert UNSUPPORTED_MESSAGE in frame
+    assert (module.model1 if slot == 1 else module.model2) == previous
+    assert (module.pkl1 if slot == 1 else module.pkl2) is loadable["good.pkl"]
+
+
+def test_mixing_module_leaves_an_empty_field_empty_for_a_stylegan3_model(mixing_module, frame):
+    module, loadable = mixing_module
+    loadable["sg3.pkl"] = FakeGenerator(STYLEGAN3)
+
+    module.load_pkl("sg3.pkl", 1)
+    module()
+
+    assert UNSUPPORTED_MESSAGE in frame
+    assert module.model1 == ""
+    assert module.pkl1 is None
+
+
+def test_mixing_module_rejects_a_model_that_fails_to_load(mixing_module, frame):
+    module, loadable = mixing_module
+    loadable["broken.pkl"] = ValueError("not a pickle")
+
+    module.load_pkl("broken.pkl", 2)
+    module()
+
+    assert LOAD_FAILED_MESSAGE in frame
+    assert module.model2 == ""
+    assert module.pkl2 is None
+
+
+def test_mixing_module_clears_a_slot_when_the_field_is_emptied(mixing_module, frame):
+    module, loadable = mixing_module
+    loadable["good.pkl"] = FakeGenerator(STYLEGAN2)
+    module.load_pkl("good.pkl", 1)
+
+    module.load_pkl("", 1)
+
+    assert module.model1 == ""
+    assert module.pkl1 is None

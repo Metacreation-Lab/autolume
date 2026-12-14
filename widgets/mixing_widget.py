@@ -5,7 +5,7 @@ import numpy as np
 
 from utils.gui_utils import imgui_utils
 from utils.model_dir import resolve_pkl
-from utils.model_mixing import UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
+from utils.model_mixing import LOAD_FAILED_MESSAGE, UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
 
 try:
     import cPickle as pickle
@@ -14,6 +14,7 @@ except ModuleNotFoundError:
 
 import os
 
+from widgets.message_popup import MessagePopup
 from widgets.model_input_widget import ModelInputWidget
 
 
@@ -42,22 +43,55 @@ class MixingWidget:
         self.mixing = False
 
         self.model_input = ModelInputWidget(viz.app)
+        self.popup = MessagePopup("Model Mixing##unsupported")
+        # Model picked by the user, sent to the renderer but not shown in the
+        # field until the renderer reports that it loaded and can be mixed.
+        self._candidate = None
+
+    def _request_model(self, path):
+        if path == "":
+            self.model_pth = ""
+            self._candidate = None
+            return
+        try:
+            path = resolve_pkl(path)
+        except OSError:
+            pass
+        self._candidate = None if path == self.model_pth else path
+
+    def _reject(self, message):
+        self._candidate = None
+        self.popup.open(message)
+
+    def _validate(self, result, unsupported):
+        loaded = result.get("pkl2")
+        if self._candidate is not None:
+            if result.get("pkl2_error") == self._candidate:
+                self._reject(LOAD_FAILED_MESSAGE)
+            elif loaded == self._candidate and "g1_layers" in result:
+                if unsupported:
+                    self._reject(UNSUPPORTED_MESSAGE)
+                else:
+                    self.model_pth = self._candidate
+                    self._candidate = None
+        elif unsupported and self.model_pth and loaded == self.model_pth:
+            # The main model changed to one that cannot be mixed.
+            self.model_pth = ""
+            self.popup.open(UNSUPPORTED_MESSAGE)
 
     @imgui_utils.scoped_by_object_id
     def __call__(self, show):
+        result = self.viz.result
+        has_layers = "g2_layers" in result and "g1_layers" in result
+        unsupported = has_layers and not (is_mixable(result.g1_layers) and is_mixable(result.g2_layers))
+        self._validate(result, unsupported)
         if show:
-            result = self.viz.result
-            has_layers = "g2_layers" in result and "g1_layers" in result
-            unsupported = has_layers and not (is_mixable(result.g1_layers) and is_mixable(result.g2_layers))
             _, self.mixing = imgui.checkbox("##mixingwidget_ckb", self.mixing)
             imgui.same_line()
-            model_changed, self.model_pth = self.model_input(self.model_pth,
+            model_changed, picked = self.model_input(self.model_pth,
                 width=100 + 2 * (self.viz.app.button_w + self.viz.app.spacing))
-            if model_changed and self.model_pth:
-                try:
-                    self.model_pth = resolve_pkl(self.model_pth)
-                except OSError:
-                    pass
+            if model_changed:
+                self._request_model(picked)
 
             imgui.same_line()
             with imgui_utils.item_width(self.viz.app.button_w):
@@ -76,7 +110,6 @@ class MixingWidget:
                 self.combined_layers = []
                 self.cached_layers = []
                 self.collapsed = []
-                imgui.text(UNSUPPORTED_MESSAGE)
             elif has_layers:
                 layers1 = self.viz.result.g1_layers
                 layers2 = self.viz.result.g2_layers
@@ -98,8 +131,9 @@ class MixingWidget:
                     layers1 = layers1 + [''] * (len(layers2) - len(layers1))
 
                 self.display_layers(layers1, layers2)
+        self.popup()
         self.viz.args.combined_layers = self.combined_layers
-        self.viz.args.pkl2 = self.model_pth
+        self.viz.args.pkl2 = self.model_pth if self._candidate is None else self._candidate
         self.viz.args.mixing = self.mixing
         self.viz.args.save_model = self._save
         self.viz.args.save_path = self.output_name

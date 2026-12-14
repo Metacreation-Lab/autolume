@@ -8,6 +8,7 @@ do not.
 import re
 
 UNSUPPORTED_MESSAGE = "Model mixing supports StyleGAN2 models only."
+LOAD_FAILED_MESSAGE = "The model could not be loaded."
 
 _RESOLUTION_BLOCK = re.compile(r"(?:^|\.)b(\d+)\.")
 

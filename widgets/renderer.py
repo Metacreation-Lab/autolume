@@ -466,7 +466,15 @@ class Renderer:
 
             if not pkl2 is None:
                 if pkl2 != self.pkl2:
-                    self.G2 = self.get_network(pkl2, 'G_ema')
+                    if pkl2 == "":
+                        self.G2 = None
+                        self.G_mixed = None
+                    else:
+                        try:
+                            self.G2 = self.get_network(pkl2, 'G_ema')
+                        except Exception:
+                            res.pkl2_error = pkl2
+                            raise
                     self.pkl2 = pkl2
                     self.model_changed = True
                 else:
@@ -475,6 +483,7 @@ class Renderer:
                 res.g1_layers = self.get_layers(self.G.synthesis)
             if self.G2 is not None:
                 res.g2_layers = self.get_layers(self.G2.synthesis)
+                res.pkl2 = self.pkl2
                 if not self._models_mixable():
                     self.G_mixed = None
 

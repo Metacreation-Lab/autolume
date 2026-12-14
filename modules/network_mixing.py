@@ -9,7 +9,8 @@ from torch_utils import legacy
 from architectures import custom_stylegan2
 from utils.gui_utils import imgui_utils
 from utils.model_dir import ensure_models_dir, resolve_pkl
-from utils.model_mixing import UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
+from utils.model_mixing import LOAD_FAILED_MESSAGE, UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
+from widgets.message_popup import MessagePopup
 from widgets.model_input_widget import ModelInputWidget
 import pickle
 
@@ -52,53 +53,45 @@ class MixingModule:
         self.help_texts, self.help_urls = self.help_icon.load_help_texts("network_mixing")
 
         self.model_inputs = {m: ModelInputWidget(menu.app) for m in (1, 2)}
+        self.popup = MessagePopup("Model Mixing##unsupported")
 
-    def load_pkl(self, pkl, m, ignore_errors=False):
+    def _set_model(self, m, path, net, data):
+        if m == 1:
+            self.model1, self.pkl1, self.data1 = path, net, data
+        else:
+            self.model2, self.pkl2, self.data2 = path, net, data
+
+    def load_pkl(self, pkl, m):
+        """Load a model into slot m; the slot keeps its current model unless the new one can be mixed."""
+        if pkl == '':
+            self._set_model(m, '', None, None)
+            return
         try:
             resolved = resolve_pkl(pkl)
-            name = resolved.replace('\\', '/').split('/')[-1]
-            if m == 1:
-                self.model1 = resolved
-            else:
-                self.model2 = resolved
         except Exception as e:
             logger.error("Failed to resolve network pickle %s: %s", pkl, e)
-            self.cur_pkl = None
-            self.user_pkl = pkl
-            if pkl != '':
-                imgui.open_popup('Error##pkl')
-
-            if imgui.begin_popup('Error##pkl'):
-                imgui.text(f'Failed to load network pickle because of the following error: {e}')
-                imgui.end_popup()
-
-            if not ignore_errors:
-                raise
-
+            self.popup.open(LOAD_FAILED_MESSAGE)
             return
+        name = resolved.replace('\\', '/').split('/')[-1]
 
         imgui.set_next_window_position(self.menu.app.content_width // 4, self.menu.app.content_height // 8)
         imgui.begin("Loading Window", False,
                     flags=imgui.WINDOW_NO_RESIZE | imgui.WINDOW_NO_MOVE | imgui.WINDOW_NO_COLLAPSE)
         imgui.text(f"Loading model...{name}")
         imgui.end()
-        net, data = self.get_network(resolved, 'G_ema')
+        loaded = self.get_network(resolved, 'G_ema')
 
-        # if net is an exception then show a popup with the error
-        if isinstance(net, Exception):
-            imgui.open_popup('Error##pkl')
-            logger.error("Failed to load network pickle: %s", net)
-            if imgui.begin_popup('Error##pkl'):
-                imgui.text(f'Failed to load network pickle because of the following error: {net}')
-                imgui.end_popup()
+        if isinstance(loaded, Exception):
+            logger.error("Failed to load network pickle %s: %s", resolved, loaded)
+            self.popup.open(LOAD_FAILED_MESSAGE)
             return
 
-        if m == 1:
-            self.pkl1 = net
-            self.data1 = data
-        else:
-            self.pkl2 = net
-            self.data2 = data
+        net, data = loaded
+        if not is_mixable(extract_conv_names(net)):
+            self.popup.open(UNSUPPORTED_MESSAGE)
+            return
+
+        self._set_model(m, resolved, net, data)
 
     def model_selection_gui(self, title, m=1, input_width=None):
         imgui.begin_group()
@@ -114,11 +107,7 @@ class MixingModule:
         changed, model = self.model_inputs[m](model,
                                               width=input_width + self.app.spacing + self.app.button_w)
         if changed:
-            if m == 1:
-                self.model1 = model
-            else:
-                self.model2 = model
-            self.load_pkl(model, m, ignore_errors=True)
+            self.load_pkl(model, m)
 
         imgui.end_group()
 
@@ -191,35 +180,34 @@ class MixingModule:
             layer1 = extract_conv_names(self.pkl1)
             layer2 = extract_conv_names(self.pkl2)
 
-            if is_mixable(layer1) and is_mixable(layer2):
-                # pad the smaller list with empty strings
-                if len(layer1) > len(layer2):
-                    layer2 = layer2 + [''] * (len(layer1) - len(layer2))
-                elif len(layer2) > len(layer1):
-                    layer1 = layer1 + [''] * (len(layer2) - len(layer1))
+            # pad the smaller list with empty strings
+            if len(layer1) > len(layer2):
+                layer2 = layer2 + [''] * (len(layer1) - len(layer2))
+            elif len(layer2) > len(layer1):
+                layer1 = layer1 + [''] * (len(layer2) - len(layer1))
 
-                self.display_layers(layer1, layer2)
+            self.display_layers(layer1, layer2)
 
-                imgui.separator()
+            imgui.separator()
 
-                _, self.output_name = imgui_utils.input_text("##network_mixing_pkl",
-                                                            self.output_name,
-                                                            1024,
-                                                            help_text="Name of the output model",
-                                                            width=input_width,
-                                                            flags=(imgui.INPUT_TEXT_AUTO_SELECT_ALL))
-                imgui.same_line()
-                imgui.text(".pkl")
-                imgui.same_line()
-                if imgui_utils.button("Combine", enabled=self.output_name != ""):
-                    self.combine_models()
-                    imgui.close_current_popup()
-            else:
-                imgui.text(UNSUPPORTED_MESSAGE)
+            _, self.output_name = imgui_utils.input_text("##network_mixing_pkl",
+                                                        self.output_name,
+                                                        1024,
+                                                        help_text="Name of the output model",
+                                                        width=input_width,
+                                                        flags=(imgui.INPUT_TEXT_AUTO_SELECT_ALL))
+            imgui.same_line()
+            imgui.text(".pkl")
+            imgui.same_line()
+            if imgui_utils.button("Combine", enabled=self.output_name != ""):
+                self.combine_models()
+                imgui.close_current_popup()
             if imgui.button("Close"):
                 imgui.close_current_popup()
 
             imgui.end_popup()
+
+        self.popup()
 
     def display_layers(self, layer1, layer2):
         res_exp = 2

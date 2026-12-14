@@ -169,7 +169,7 @@ You can regulate the strength of the noise per layer.
 
 ## Model Mixing (real-time)
 
-This widget allows you to perform model mixing like the [Model Mixing](tools.md#model-mixing) tool. When you switch layers a short latency might arise. Mixing works with StyleGAN2 models only; if either model is a StyleGAN3 model, the widget shows a message instead of the layer list.
+This widget allows you to perform model mixing like the [Model Mixing](tools.md#model-mixing) tool. When you switch layers a short latency might arise. Mixing works with StyleGAN2 models only; if either model is a StyleGAN3 model, a popup says so and the second model is not selected.
 
 ![](assets/live-module-model-mixing-real-time-01.png)
 
