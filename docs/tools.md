@@ -44,6 +44,8 @@ This tool provides the ability to mix two trained models to make a new model. It
 
 ![](assets/offline-modules-model-mixing-01.png)
 
+Mixing gives coherent results when the two models are related: one was trained by resuming from the other, or both were resumed from the same model. Their layers then still represent similar features, so coarse structure can come from one model and fine detail from the other. Models trained independently can still be combined, but the result is usually abstract or noisy rather than a blend of the two.
+
 To mix two models, specify the following:
 
 - Model 1: Select the .pkl file of the first model to be mixed.
