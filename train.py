@@ -25,7 +25,7 @@ if sys.platform == 'darwin':
 import torch
 
 import dnnlib as dnnlib
-from training import training_loop
+from training import resume, training_loop
 from metrics import metric_main
 from torch_utils import training_stats, custom_ops
 
@@ -59,6 +59,8 @@ def subprocess_fn(rank, c, temp_dir, queue, reply):
 
         # Execute training loop.
         training_loop.training_loop(rank=rank, **c, queue=queue, reply=reply)
+    except resume.ResumeError:
+        raise
     except Exception:
         logger.exception("Training subprocess failed")
         reply.put(['Exception occured in subprocess_fn...', True])
@@ -98,6 +100,8 @@ def launch_training(c, desc, outdir, dry_run, queue, reply):
         torch.multiprocessing.set_start_method('spawn', force=True)
         with tempfile.TemporaryDirectory() as temp_dir:
             subprocess_fn(rank=0, c=c, temp_dir=temp_dir, queue=queue, reply=reply)
+    except resume.ResumeError:
+        raise
     except Exception:
         logger.exception('launch_training failed')
         reply.put(['Exception occured in launch_training...', True])
@@ -393,6 +397,17 @@ def main(queue, reply):
         # Resume.
         if opts.resume is not None:
             c.resume_pkl = opts.resume
+            reply.put(['Reading checkpoint...', False])
+            checkpoint = resume.load_checkpoint(opts.resume)
+            resume.check_config(checkpoint['G'], opts.cfg)
+            sizes = resume.network_sizes(checkpoint)
+            del checkpoint
+            c.G_kwargs.channel_base = sizes.G.channel_base
+            c.G_kwargs.channel_max = sizes.G.channel_max
+            c.G_kwargs.mapping_kwargs.num_layers = sizes.G.mapping_layers
+            if not opts.projected:
+                c.D_kwargs.channel_base = sizes.D.channel_base
+                c.D_kwargs.channel_max = sizes.D.channel_max
             c.nimg = extract_resume_kimg(opts.resume) * 1000
             c.ada_kimg = 100 # Make ADA react faster at the beginning.
             c.ema_rampup = None # Disable EMA rampup.
@@ -420,6 +435,9 @@ def main(queue, reply):
             if queue.get(block=False) == 'done':
                 reply.put(['Training Process Aborted... Please close this window.', True])
         launch_training(c=c, desc=desc, outdir=opts.outdir, dry_run=opts.dry_run, queue=queue, reply=reply)
+    except resume.ResumeError as e:
+        logger.error("Training stopped, the checkpoint cannot be resumed: %s", e)
+        reply.put([f'Training could not resume from the checkpoint.\n{e}', True])
     except Exception:
         logger.exception("Training process could not start")
         reply.put(['Training Process Could not Start... Please close this window.', True])

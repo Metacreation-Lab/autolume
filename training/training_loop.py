@@ -22,6 +22,7 @@ import dnnlib as dnnlib
 from torch_utils import misc, training_stats, legacy as legacy
 from torch_utils.ops import conv2d_gradfix, grid_sample_gradfix
 from utils import device_utils
+from training import resume
 
 from codecarbon import EmissionsTracker
 
@@ -186,15 +187,11 @@ def training_loop(
         reply.put(['Exception occured during Network Construction..', True])
 
     # Resume from existing pickle.
-    try:
-        if (resume_pkl is not None) and (rank == 0):
-            print(f'Resuming from "{resume_pkl}"')
-            with dnnlib.util.open_url(resume_pkl) as f:
-                resume_data = legacy.load_network_pkl(f)
-            for name, module in [('G', G), ('D', D), ('G_ema', G_ema)]:
-                misc.copy_params_and_buffers(resume_data[name], module, require_all=False)
-    except:
-        reply.put(['Exception occured during Loading of Resume Network..', True])
+    if (resume_pkl is not None) and (rank == 0):
+        print(f'Resuming from "{resume_pkl}"')
+        resume_data = resume.load_checkpoint(resume_pkl)
+        for name, module in [('G', G), ('D', D), ('G_ema', G_ema)]:
+            resume.copy_checkpoint(name, resume_data[name], module)
 
     # Initialize Teacher
     try:
