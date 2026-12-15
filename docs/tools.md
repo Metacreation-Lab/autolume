@@ -44,6 +44,8 @@ This tool provides the ability to mix two trained models to make a new model. It
 
 ![](assets/offline-modules-model-mixing-01.png)
 
+Mixing gives coherent results when the two models are related: one was trained by resuming from the other, or both were resumed from the same model. Their layers then still represent similar features, so coarse structure can come from one model and fine detail from the other. Models trained independently can still be combined, but the result is usually abstract or noisy rather than a blend of the two.
+
 To mix two models, specify the following:
 
 - Model 1: Select the .pkl file of the first model to be mixed.
@@ -53,6 +55,8 @@ After pressing "Combine," you can select the layers to be used from each model. 
 
 ![](assets/offline-modules-model-mixing-02.png)
 
-Finally, you have the option to save the mixed model as a new .pkl file, which can be used anywhere in Autolume.
+Some models are narrower than others at the same resolution (for example the 256x256 FFHQ model). Where the two models differ in width, neighbouring resolutions must come from the same model, so selecting one of them switches the linked ones along with it. A choice that cannot be connected is greyed out, and hovering it explains why; removing the higher resolutions usually makes it available.
+
+Finally, you have the option to save the mixed model as a new .pkl file, which can be used anywhere in Autolume. If a model with that name already exists, the popup warns you and the button reads "Overwrite".
 
 For real-time model mixing on the Perform screen, see [Model Mixing (real-time)](perform.md#model-mixing-real-time).
