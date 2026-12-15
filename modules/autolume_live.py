@@ -2,7 +2,6 @@ import logging
 import sys
 import webbrowser
 
-import cv2
 import imgui
 import time
 import gc
@@ -10,6 +9,7 @@ import gc
 from assets import RED, OPAQUEGREEN, HOVERGREEN
 from utils import crash_report, user_data
 from utils.gui_utils import imgui_window, gl_utils, imgui_utils
+from utils.image_io import read_image
 from utils.resource_paths import resource_path
 from widgets.help_icon_widget import DOCS_BASE_URL
 from enum import IntEnum
@@ -120,24 +120,23 @@ class Autolume(imgui_window.ImguiWindow):
         self._upscale_module = None
         self._mixing_module = None
 
-        self.splash = cv2.imread(str(resource_path("assets", "splashscreen.jpg")), cv2.IMREAD_UNCHANGED)
-        self.splash = cv2.cvtColor(self.splash, cv2.COLOR_BGRA2RGBA)
+        self.splash = read_image(resource_path("assets", "splashscreen.jpg"), "RGBA")
         self.splash_texture = gl_utils.Texture(image=self.splash, width=self.splash.shape[1],
                                                height=self.splash.shape[0], channels=self.splash.shape[2])
 
-        self.logo = cv2.imread(str(resource_path("assets", "autolume-logo.png")), cv2.IMREAD_UNCHANGED)
+        self.logo = read_image(resource_path("assets", "autolume-logo.png"), "RGBA")
         self.logo_texture = gl_utils.Texture(image=self.logo, width=self.logo.shape[1],
                                              height=self.logo.shape[0], channels=self.logo.shape[2])
 
-        self.cog = cv2.imread(str(resource_path("assets", "cog.png")), cv2.IMREAD_UNCHANGED)
+        self.cog = read_image(resource_path("assets", "cog.png"), "RGBA")
         self.cog_texture = gl_utils.Texture(image=self.cog, width=self.cog.shape[1],
                                             height=self.cog.shape[0], channels=self.cog.shape[2])
 
-        self.book = cv2.imread(str(resource_path("assets", "book.png")), cv2.IMREAD_UNCHANGED)
+        self.book = read_image(resource_path("assets", "book.png"), "RGBA")
         self.book_texture = gl_utils.Texture(image=self.book, width=self.book.shape[1],
                                              height=self.book.shape[0], channels=self.book.shape[2])
 
-        self.comment = cv2.imread(str(resource_path("assets", "comment.png")), cv2.IMREAD_UNCHANGED)
+        self.comment = read_image(resource_path("assets", "comment.png"), "RGBA")
         self.comment_texture = gl_utils.Texture(image=self.comment, width=self.comment.shape[1],
                                                 height=self.comment.shape[0], channels=self.comment.shape[2])
 

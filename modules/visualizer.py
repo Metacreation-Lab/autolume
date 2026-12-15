@@ -15,6 +15,7 @@ import cv2
 
 import dnnlib
 from utils import video_io
+from utils.image_io import write_image
 from utils.gui_utils import imgui_utils
 from utils.gui_utils import gl_utils
 from utils.gui_utils import text_utils
@@ -451,17 +452,12 @@ class Visualizer:
 
     def capture_screenshot(self, file_path):
         if 'image' in self.result:
-            image_data = self.result.image  # Convert tensor to numpy array if needed
-
-            # Convert from RGB to BGR
-            image_data = cv2.cvtColor(image_data, cv2.COLOR_RGB2BGRA)
-
-            # Save the image using OpenCV
-            os.makedirs(os.path.dirname(file_path), exist_ok=True)
-            if cv2.imwrite(file_path, image_data):
+            try:
+                os.makedirs(os.path.dirname(file_path), exist_ok=True)
+                write_image(file_path, self.result.image, compress_level=1)
                 logger.info("Screenshot saved to %s", file_path)
-            else:
-                logger.error("Failed to save screenshot to %s", file_path)
+            except OSError as e:
+                logger.error("Failed to save screenshot to %s: %s", file_path, e)
         else:
             logger.warning("No render result available to capture")
 
