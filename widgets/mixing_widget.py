@@ -5,6 +5,7 @@ import numpy as np
 
 from utils.gui_utils import imgui_utils
 from utils.model_dir import resolve_pkl
+from utils.model_mixing import LOAD_FAILED_MESSAGE, UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
 
 try:
     import cPickle as pickle
@@ -12,8 +13,8 @@ except ModuleNotFoundError:
     import pickle
 
 import os
-import re
 
+from widgets.message_popup import MessagePopup
 from widgets.model_input_widget import ModelInputWidget
 
 
@@ -42,19 +43,55 @@ class MixingWidget:
         self.mixing = False
 
         self.model_input = ModelInputWidget(viz.app)
+        self.popup = MessagePopup("Model Mixing##unsupported")
+        # Model picked by the user, sent to the renderer but not shown in the
+        # field until the renderer reports that it loaded and can be mixed.
+        self._candidate = None
+
+    def _request_model(self, path):
+        if path == "":
+            self.model_pth = ""
+            self._candidate = None
+            return
+        try:
+            path = resolve_pkl(path)
+        except OSError:
+            pass
+        self._candidate = None if path == self.model_pth else path
+
+    def _reject(self, message):
+        self._candidate = None
+        self.popup.open(message)
+
+    def _validate(self, result, unsupported):
+        loaded = result.get("pkl2")
+        if self._candidate is not None:
+            if result.get("pkl2_error") == self._candidate:
+                self._reject(LOAD_FAILED_MESSAGE)
+            elif loaded == self._candidate and "g1_layers" in result:
+                if unsupported:
+                    self._reject(UNSUPPORTED_MESSAGE)
+                else:
+                    self.model_pth = self._candidate
+                    self._candidate = None
+        elif unsupported and self.model_pth and loaded == self.model_pth:
+            # The main model changed to one that cannot be mixed.
+            self.model_pth = ""
+            self.popup.open(UNSUPPORTED_MESSAGE)
 
     @imgui_utils.scoped_by_object_id
     def __call__(self, show):
+        result = self.viz.result
+        has_layers = "g2_layers" in result and "g1_layers" in result
+        unsupported = has_layers and not (is_mixable(result.g1_layers) and is_mixable(result.g2_layers))
+        self._validate(result, unsupported)
         if show:
             _, self.mixing = imgui.checkbox("##mixingwidget_ckb", self.mixing)
             imgui.same_line()
-            model_changed, self.model_pth = self.model_input(self.model_pth,
+            model_changed, picked = self.model_input(self.model_pth,
                 width=100 + 2 * (self.viz.app.button_w + self.viz.app.spacing))
-            if model_changed and self.model_pth:
-                try:
-                    self.model_pth = resolve_pkl(self.model_pth)
-                except OSError:
-                    pass
+            if model_changed:
+                self._request_model(picked)
 
             imgui.same_line()
             with imgui_utils.item_width(self.viz.app.button_w):
@@ -63,11 +100,17 @@ class MixingWidget:
             imgui.same_line()
             imgui.text(".pkl")
             imgui.same_line()
-            if imgui_utils.button("Save##mixing widget", enabled=self.output_name != ""):
+            if imgui_utils.button("Save##mixing widget", enabled=self.output_name != "" and not unsupported):
                 self._save = True
-            
+
             imgui.separator()
-            if "g2_layers" in self.viz.result and "g1_layers" in self.viz.result:
+            if unsupported:
+                self.layer1 = []
+                self.layer2 = []
+                self.combined_layers = []
+                self.cached_layers = []
+                self.collapsed = []
+            elif has_layers:
                 layers1 = self.viz.result.g1_layers
                 layers2 = self.viz.result.g2_layers
 
@@ -88,8 +131,9 @@ class MixingWidget:
                     layers1 = layers1 + [''] * (len(layers2) - len(layers1))
 
                 self.display_layers(layers1, layers2)
+        self.popup()
         self.viz.args.combined_layers = self.combined_layers
-        self.viz.args.pkl2 = self.model_pth
+        self.viz.args.pkl2 = self.model_pth if self._candidate is None else self._candidate
         self.viz.args.mixing = self.mixing
         self.viz.args.save_model = self._save
         self.viz.args.save_path = self.output_name
@@ -122,9 +166,9 @@ class MixingWidget:
             l1_res = 0
             l2_res = 0
             if l1:
-                l1_res = int(re.search(r'\d+', l1).group())
+                l1_res = layer_resolution(l1)
             if l2:
-                l2_res = int(re.search(r'\d+', l2).group())
+                l2_res = layer_resolution(l2)
 
             if l1_res == resolution or l2_res == resolution:
                 imgui.begin_child(f"##{resolution}_global", 0, 14 * 16 if self.collapsed[i] == "v" else 14 * 2.3, border=True,
@@ -141,10 +185,10 @@ class MixingWidget:
                     layer1_matches, layer2_matches = [], []
                     for k, (layer1tmp, layer2_tmp) in enumerate(zip(layer1, layer2)):
                         if layer1tmp:
-                            if int(re.search(r'\d+', layer1tmp).group()) == resolution:
+                            if layer_resolution(layer1tmp) == resolution:
                                 layer1_matches += [k]
                         if layer2_tmp:
-                            if int(re.search(r'\d+', layer2_tmp).group()) == resolution:
+                            if layer_resolution(layer2_tmp) == resolution:
                                 layer2_matches += [k]
                     ckb_display = "A"
                     if all(np.array(self.combined_layers)[layer1_matches] == "A") and len(np.array(self.combined_layers)[layer1_matches]):
@@ -163,7 +207,7 @@ class MixingWidget:
                         self.combined_layers[i] = "A"
                         for j in range(i + 1, len(self.combined_layers)):
                             if layer1[j]:
-                                res = int(re.search(r'\d+', layer1[j]).group())
+                                res = layer_resolution(layer1[j])
                                 if res == resolution and layer1[j]:
                                     self.combined_layers[j] = "A"
                     imgui.same_line(imgui.get_content_region_available_width() // 3 * 2)
@@ -173,7 +217,7 @@ class MixingWidget:
                         self.combined_layers[i] = "B"
                         for j in range(i + 1, len(self.combined_layers)):
                             if layer2[j]:
-                                res = int(re.search(r'\d+', layer2[j]).group())
+                                res = layer_resolution(layer2[j])
                                 if res == resolution and layer2[j]:
                                     self.combined_layers[j] = "B"
                     imgui.same_line(imgui.get_content_region_available_width() -self.viz.app.button_w)
@@ -184,9 +228,9 @@ class MixingWidget:
                                 res1 = 0
                                 res2 = 0
                                 if l1:
-                                    res1 = int(re.search(r'\d+', l1).group())
+                                    res1 = layer_resolution(l1)
                                 if l2:
-                                    res2 = int(re.search(r'\d+', l2).group())
+                                    res2 = layer_resolution(l2)
                                 if res1 == resolution * 2 or res2 == resolution * 2:
                                     self.combined_layers[:j] = copy.deepcopy(self.cached_layers[:j])
                                     break
@@ -207,9 +251,9 @@ class MixingWidget:
                                 res1 = 0
                                 res2 = 0
                                 if l1:
-                                    res1 = int(re.search(r'\d+', l1).group())
+                                    res1 = layer_resolution(l1)
                                 if l2:
-                                    res2 = int(re.search(r'\d+', l2).group())
+                                    res2 = layer_resolution(l2)
                                 if res1 == resolution * 2 or res2 == resolution * 2:
                                     self.combined_layers[:j] = copy.deepcopy(self.cached_layers[:j])
                                     break
@@ -225,9 +269,9 @@ class MixingWidget:
                         l1t_res = 0
                         l2t_res = 0
                         if l1t:
-                            l1t_res = int(re.search(r'\d+', l1t).group())
+                            l1t_res = layer_resolution(l1t)
                         if l2t:
-                            l2t_res = int(re.search(r'\d+', l2t).group())
+                            l2t_res = layer_resolution(l2t)
                         if l1t_res == resolution or l2t_res == resolution:
                             imgui.text(l1t if l1t else l2t)
                             imgui.same_line((imgui.get_content_region_available_width() // 3) + imgui.get_style().scrollbar_size - imgui.get_style().item_spacing[0] * 2)
