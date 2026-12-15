@@ -134,6 +134,7 @@ class Visualizer:
         self.fullscreen_vao = None
         self.fullscreen_vbo = None
         self.window_created = False
+        self._fullscreen_error = None
 
         self.fit_screen = False
         self.bilinear_display = False
@@ -330,8 +331,10 @@ class Visualizer:
                 glfw.set_cursor_pos_callback(window, cursor_pos_callback)
                 
                 glfw.make_context_current(window)
-                self.init_gl_resources()
-                glfw.make_context_current(self.main_window_context)
+                try:
+                    self.init_gl_resources()
+                finally:
+                    glfw.make_context_current(self.main_window_context)
                 
                 return window
                 
@@ -370,18 +373,21 @@ class Visualizer:
         if not self.fullscreen_window or not self._tex_obj:
             return
 
+        # A minimized window has no size, and one can be resized down to no height.
+        window_w, window_h = glfw.get_window_size(self.fullscreen_window)
+        if min(window_w, window_h, self._tex_obj.width, self._tex_obj.height) <= 0:
+            return
+
+        glfw.make_context_current(self.fullscreen_window)
         try:
-            glfw.make_context_current(self.fullscreen_window)
-            
-            window_w, window_h = glfw.get_window_size(self.fullscreen_window)
             gl.glViewport(0, 0, window_w, window_h)
-            
+
             gl.glClearColor(0, 0, 0, 1)
             gl.glClear(gl.GL_COLOR_BUFFER_BIT)
-            
+
             tex_aspect = self._tex_obj.width / self._tex_obj.height
             window_aspect = window_w / window_h
-            
+
             if window_aspect > tex_aspect:
                 scale_h = 1.0
                 scale_w = (tex_aspect / window_aspect)
@@ -392,24 +398,30 @@ class Visualizer:
                 scale_h = (window_aspect / tex_aspect)
                 offset_x = 0.0
                 offset_y = (1.0 - scale_h) / 2.0
-            
+
             gl.glUseProgram(self.fullscreen_shader)
-            
+
             gl.glUniform2f(gl.glGetUniformLocation(self.fullscreen_shader, "uScale"), scale_w, scale_h)
             gl.glUniform2f(gl.glGetUniformLocation(self.fullscreen_shader, "uOffset"), offset_x * 2.0 - 1.0, offset_y * 2.0 - 1.0)
-            
+
             gl.glActiveTexture(gl.GL_TEXTURE0)
             gl.glBindTexture(gl.GL_TEXTURE_2D, self._tex_obj.gl_id)
             gl.glUniform1i(gl.glGetUniformLocation(self.fullscreen_shader, "ourTexture"), 0)
-            
+
             gl.glBindVertexArray(self.fullscreen_vao)
             gl.glDrawArrays(gl.GL_TRIANGLE_FAN, 0, 4)
-            
+
             glfw.swap_buffers(self.fullscreen_window)
-            glfw.make_context_current(self.main_window_context)
-            
+            self._fullscreen_error = None
+
         except Exception as e:
-            logger.error("Fullscreen render failed: %s", e)
+            # This runs every frame: report a failure once, not once per frame.
+            if str(e) != self._fullscreen_error:
+                self._fullscreen_error = str(e)
+                logger.error("Fullscreen render failed: %s", e)
+        finally:
+            # The rest of the frame draws the main window, so its context must be current again.
+            glfw.make_context_current(self.main_window_context)
 
     def start_recording(self, file_path):
         self.is_recording = True
