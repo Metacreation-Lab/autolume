@@ -501,12 +501,12 @@ class TrainingModule:
                 display_h = min(avail_h, avail_w / aspect)
                 display_w = display_h * aspect
                 imgui.image(self.grid_texture.gl_id, display_w, display_h)
-            self._collect_finished_run()
         elif self.error != '':
             imgui.text_colored("Training stopped", 1.0, 0.3, 0.3, 1.0)
             imgui.push_text_wrap_pos(0.0)
             imgui.text(self.error)
             imgui.pop_text_wrap_pos()
+        self._collect_finished_run()
 
         imgui.end_child()
 
