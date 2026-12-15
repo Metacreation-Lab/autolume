@@ -82,6 +82,7 @@ class TrainingModule:
         self.queue = mp.Queue()
         self.reply = mp.Queue()
         self.message = ""
+        self.error = ""
         self.done = False
         self.training_process = LoggedProcess(target=train_main, args=(self.queue, self.reply), name='training')
         self._zipfile = None
@@ -250,6 +251,7 @@ class TrainingModule:
             self.reply = mp.Queue()
             self.training_process = LoggedProcess(target=train_main, args=(self.queue, self.reply), name='training')
         self.done = False
+        self.error = ""
         self.queue.put(kwargs)
         self.training_process.start()
 
@@ -499,14 +501,24 @@ class TrainingModule:
                 display_h = min(avail_h, avail_w / aspect)
                 display_w = display_h * aspect
                 imgui.image(self.grid_texture.gl_id, display_w, display_h)
-            if (self.done or self.done_button) and not self.training_process.is_alive():
-                self.training_process.join()
-                self.message = ''
-                self.done = False
-                self.done_button = False
-                self.image_path = ''
+            self._collect_finished_run()
+        elif self.error != '':
+            imgui.text_colored("Training stopped", 1.0, 0.3, 0.3, 1.0)
+            imgui.push_text_wrap_pos(0.0)
+            imgui.text(self.error)
+            imgui.pop_text_wrap_pos()
 
         imgui.end_child()
+
+    def _collect_finished_run(self):
+        if (self.done or self.done_button) and not self.training_process.is_alive():
+            self.training_process.join()
+            if self.done and not self.done_button:
+                self.error = self.message
+            self.message = ''
+            self.done = False
+            self.done_button = False
+            self.image_path = ''
 
     def _start_dataset_validation(self, dataset_path):
         """Spawn the dataset validation subprocess and open the validation popup."""
