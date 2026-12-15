@@ -13,13 +13,13 @@ import logging
 import os
 import time
 
-import cv2
 import numpy as np
 import torch
 
 from upscale import core
 from upscale.core import load_upscaler
 from utils import device_utils, video_io
+from utils.image_io import read_image, write_image
 
 logger = logging.getLogger(__name__)
 
@@ -56,12 +56,13 @@ def _upscale_frame(model, frame):
 def _sr_image(model, args, file, tail, file_idx, reply_queue):
     reply_queue.put([file_idx, 0, 1, -1, False])
     logger.info("Upscaling image: %s", file)
-    image = cv2.imread(file)
+    # The network runs on BGR frames, as in the video path.
+    image = np.ascontiguousarray(read_image(file)[:, :, ::-1])
     output = _upscale_frame(model, image)
     path = os.path.join(args.result_path,
                         output_name(tail, args.model_type, output.shape[1], output.shape[0],
                                     ".jpg"))
-    cv2.imwrite(path, output)
+    write_image(path, output[:, :, ::-1], quality=95)
     logger.info("Saved %s", path)
     reply_queue.put([file_idx, 1, 1, -1, False])
 

@@ -3,6 +3,7 @@ import av
 import numpy as np
 import pytest
 
+from utils.image_io import read_image
 from utils.video_io import (MediaInfo, VideoIOError, VideoReader, VideoWriter,
                             extract_frames, first_frame, preview_frame, probe)
 
@@ -124,6 +125,30 @@ def test_extract_frames_interval_zero_takes_every_frame(tmp_path):
     written = extract_frames(path, 0, str(tmp_path / 'out'), 'clip')
 
     assert written == 10
+
+
+def test_extract_frames_keeps_colours_in_a_non_ascii_folder(tmp_path):
+    folder = tmp_path / 'vidéo-自动'
+    folder.mkdir()
+    path = make_video(folder / 'clip.mp4', frames=3, fps=30)
+
+    written = extract_frames(path, 0, str(folder / 'out'), 'clip')
+
+    assert written == 3
+    extracted = read_image(folder / 'out' / 'clip_frame_00001.jpg')
+    assert np.abs(extracted.astype(int) - first_frame(path)).mean() < 4
+
+
+def test_extract_frames_raises_when_a_frame_cannot_be_written(tmp_path, monkeypatch):
+    path = make_video(tmp_path / 'clip.mp4', frames=3, fps=30)
+
+    def fail(*args, **kwargs):
+        raise OSError('disk full')
+
+    monkeypatch.setattr('utils.video_io.write_image', fail)
+
+    with pytest.raises(VideoIOError):
+        extract_frames(path, 0, str(tmp_path / 'out'), 'clip')
 
 
 def test_extract_frames_rejects_negative_interval(tmp_path):

@@ -18,8 +18,8 @@ from utils.user_data import data_path
 from widgets.help_icon_widget import HelpIconWidget
 from widgets.model_input_widget import ModelInputWidget
 
-import cv2
 from utils.gui_utils import gl_utils
+from utils.image_io import read_image
 
 augs = ["ADA", "DiffAUG"]
 ada_pipes = ['blit', 'geom', 'color', 'filter', 'noise', 'cutout', 'bg', 'bgc', 'bgcf', 'bgcfn', 'bgcfnc']
@@ -486,8 +486,7 @@ class TrainingModule:
                     message_is_image = False
             if message_is_image and self.image_path != self.message:
                 self.image_path = self.message
-                self.grid = cv2.imread(self.image_path, cv2.IMREAD_UNCHANGED)
-                self.grid = cv2.cvtColor(self.grid, cv2.COLOR_BGRA2RGBA)
+                self.grid = read_image(self.image_path, "RGBA")
                 self.grid_texture = gl_utils.Texture(image=self.grid, width=self.grid.shape[1],
                                                height=self.grid.shape[0], channels=self.grid.shape[2])
             elif self.message != "":

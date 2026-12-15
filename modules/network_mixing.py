@@ -9,11 +9,12 @@ from torch_utils import legacy
 from utils.gui_utils import imgui_utils
 from utils.mixed_generator import LayerMixer, MixError, build_mixed_generator
 from utils.model_dir import ensure_models_dir, resolve_pkl
+from utils.model_mixing import LOAD_FAILED_MESSAGE, UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
+from widgets.message_popup import MessagePopup
 from widgets.model_input_widget import ModelInputWidget
 import pickle
 
 import os
-import re
 from widgets.help_icon_widget import HelpIconWidget
 
 logger = logging.getLogger(__name__)
@@ -54,53 +55,45 @@ class MixingModule:
         self.help_texts, self.help_urls = self.help_icon.load_help_texts("network_mixing")
 
         self.model_inputs = {m: ModelInputWidget(menu.app) for m in (1, 2)}
+        self.popup = MessagePopup("Model Mixing##unsupported")
 
-    def load_pkl(self, pkl, m, ignore_errors=False):
+    def _set_model(self, m, path, net, data):
+        if m == 1:
+            self.model1, self.pkl1, self.data1 = path, net, data
+        else:
+            self.model2, self.pkl2, self.data2 = path, net, data
+
+    def load_pkl(self, pkl, m):
+        """Load a model into slot m; the slot keeps its current model unless the new one can be mixed."""
+        if pkl == '':
+            self._set_model(m, '', None, None)
+            return
         try:
             resolved = resolve_pkl(pkl)
-            name = resolved.replace('\\', '/').split('/')[-1]
-            if m == 1:
-                self.model1 = resolved
-            else:
-                self.model2 = resolved
         except Exception as e:
             logger.error("Failed to resolve network pickle %s: %s", pkl, e)
-            self.cur_pkl = None
-            self.user_pkl = pkl
-            if pkl != '':
-                imgui.open_popup('Error##pkl')
-
-            if imgui.begin_popup('Error##pkl'):
-                imgui.text(f'Failed to load network pickle because of the following error: {e}')
-                imgui.end_popup()
-
-            if not ignore_errors:
-                raise
-
+            self.popup.open(LOAD_FAILED_MESSAGE)
             return
+        name = resolved.replace('\\', '/').split('/')[-1]
 
         imgui.set_next_window_position(self.menu.app.content_width // 4, self.menu.app.content_height // 8)
         imgui.begin("Loading Window", False,
                     flags=imgui.WINDOW_NO_RESIZE | imgui.WINDOW_NO_MOVE | imgui.WINDOW_NO_COLLAPSE)
         imgui.text(f"Loading model...{name}")
         imgui.end()
-        net, data = self.get_network(resolved, 'G_ema')
+        loaded = self.get_network(resolved, 'G_ema')
 
-        # if net is an exception then show a popup with the error
-        if isinstance(net, Exception):
-            imgui.open_popup('Error##pkl')
-            logger.error("Failed to load network pickle: %s", net)
-            if imgui.begin_popup('Error##pkl'):
-                imgui.text(f'Failed to load network pickle because of the following error: {net}')
-                imgui.end_popup()
+        if isinstance(loaded, Exception):
+            logger.error("Failed to load network pickle %s: %s", resolved, loaded)
+            self.popup.open(LOAD_FAILED_MESSAGE)
             return
 
-        if m == 1:
-            self.pkl1 = net
-            self.data1 = data
-        else:
-            self.pkl2 = net
-            self.data2 = data
+        net, data = loaded
+        if not is_mixable(extract_conv_names(net)):
+            self.popup.open(UNSUPPORTED_MESSAGE)
+            return
+
+        self._set_model(m, resolved, net, data)
 
     def model_selection_gui(self, title, m=1, input_width=None):
         imgui.begin_group()
@@ -116,11 +109,7 @@ class MixingModule:
         changed, model = self.model_inputs[m](model,
                                               width=input_width + self.app.spacing + self.app.button_w)
         if changed:
-            if m == 1:
-                self.model1 = model
-            else:
-                self.model2 = model
-            self.load_pkl(model, m, ignore_errors=True)
+            self.load_pkl(model, m)
 
         imgui.end_group()
 
@@ -230,6 +219,8 @@ class MixingModule:
 
             imgui.end_popup()
 
+        self.popup()
+
     def _new_mixer(self):
         return LayerMixer(extract_conv_names(self.pkl1), extract_conv_names(self.pkl2),
                           getattr(self.pkl1.synthesis, "channels_dict", {}),
@@ -277,8 +268,8 @@ class MixingModule:
 
         for i, (l1, l2) in enumerate(zip(layer1, layer2)):
             resolution = 2 ** res_exp
-            l1_res = int(re.search(r'\d+', l1).group()) if l1 else 0
-            l2_res = int(re.search(r'\d+', l2).group()) if l2 else 0
+            l1_res = layer_resolution(l1) if l1 else 0
+            l2_res = layer_resolution(l2) if l2 else 0
 
             if l1_res != resolution and l2_res != resolution:
                 continue
@@ -306,17 +297,17 @@ class MixingModule:
             def matches_for_res(res):
                 m1, m2 = [], []
                 for k, (a, b) in enumerate(zip(layer1, layer2)):
-                    if a and int(re.search(r'\d+', a).group()) == res:
+                    if a and layer_resolution(a) == res:
                         m1 += [k]
-                    if b and int(re.search(r'\d+', b).group()) == res:
+                    if b and layer_resolution(b) == res:
                         m2 += [k]
                 return m1, m2
 
             def recovered(res):
                 restored = copy.deepcopy(self.combined_layers)
                 for j, (a, b) in enumerate(zip(layer1, layer2)):
-                    r1 = int(re.search(r'\d+', a).group()) if a else 0
-                    r2 = int(re.search(r'\d+', b).group()) if b else 0
+                    r1 = layer_resolution(a) if a else 0
+                    r2 = layer_resolution(b) if b else 0
                     if r1 == res * 2 or r2 == res * 2:
                         restored[:j] = copy.deepcopy(self.cached_layers[:j])
                         return restored
@@ -368,8 +359,8 @@ class MixingModule:
 
             if self.collapsed[i] == "v":
                 for it, (l1t, l2t) in enumerate(zip(layer1, layer2)):
-                    r1 = int(re.search(r'\d+', l1t).group()) if l1t else 0
-                    r2 = int(re.search(r'\d+', l2t).group()) if l2t else 0
+                    r1 = layer_resolution(l1t) if l1t else 0
+                    r2 = layer_resolution(l2t) if l2t else 0
                     if r1 != resolution and r2 != resolution:
                         continue
                     imgui.text(l1t if l1t else l2t)

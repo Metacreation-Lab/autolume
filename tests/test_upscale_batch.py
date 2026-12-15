@@ -1,11 +1,11 @@
 import queue
 
-import cv2
 import numpy as np
 import torch
 
 from dnnlib import EasyDict
 from upscale import batch
+from utils.image_io import read_image, write_image
 
 
 class Fake4x(torch.nn.Module):
@@ -66,7 +66,7 @@ def test_required_weights_resolve_for_every_batch_model():
 
 def _write_source_image(tmp_path, size=32):
     src = tmp_path / "src.png"
-    cv2.imwrite(str(src), np.full((size, size, 3), 100, dtype=np.uint8))
+    write_image(str(src), np.full((size, size, 3), 100, dtype=np.uint8))
     return src
 
 
@@ -79,7 +79,7 @@ def test_image_run_writes_a_4x_result(tmp_path):
 
     out = tmp_path / "src_result_Quality_128x128.jpg"
     assert out.exists()
-    assert cv2.imread(str(out)).shape == (128, 128, 3)
+    assert read_image(str(out)).shape == (128, 128, 3)
 
 
 def test_image_run_preserves_uniform_pixel_values(tmp_path):
@@ -89,8 +89,22 @@ def test_image_run_preserves_uniform_pixel_values(tmp_path):
 
     batch._sr_image(Fake4x().eval(), args, str(src), src.name, 0, reply)
 
-    out = cv2.imread(str(tmp_path / "src_result_Fast_128x128.jpg"))
+    out = read_image(str(tmp_path / "src_result_Fast_128x128.jpg"))
     assert np.abs(out.astype(int) - 100).max() <= 2
+
+
+def test_image_run_keeps_colours_in_a_non_ascii_folder(tmp_path):
+    folder = tmp_path / "Autolume-tést-自动"
+    folder.mkdir()
+    colour = (200, 100, 50)
+    src = folder / "src.png"
+    write_image(src, np.full((32, 32, 3), colour, dtype=np.uint8))
+    args = _args(result_path=str(folder), model_type="CompactC3")
+
+    batch._sr_image(Fake4x().eval(), args, str(src), src.name, 0, queue.Queue())
+
+    out = read_image(folder / "src_result_Fast_128x128.jpg")
+    assert np.abs(out.astype(int) - colour).max() <= 3
 
 
 def test_image_run_reports_start_and_finish(tmp_path):
