@@ -45,6 +45,8 @@ Advanced Options:
 
 After selecting the desired options, click the Start Training button to begin the training process. During training, the model periodically saves checkpoint (.pkl) files to the specified Save Path. The output pane on the right displays a grid of randomly generated images from the model, corresponding to the latest image snapshot files saved in the fakesXXXXXX format (e.g., fakes000352) in the same directory.
 
+When resuming, the new run takes its network size from the checkpoint, so models of any width can be continued. The Configuration must be the one the checkpoint was trained with. If the checkpoint cannot be used, for example because its configuration differs or it was trained with labels, training stops and the reason is shown in the output pane. A StyleGAN2 checkpoint can be resumed with a dataset of a different resolution: the layers both share are kept and the others start untrained.
+
 While a run is active, the training settings become read-only and navigation is locked to the Train screen. Training can be stopped at any time by clicking the Stop Training button. The final model is saved as a .pkl file in the specified Save Path, and progress can be tracked through the series of generated image snapshots.
 
 ## Additional Resources
