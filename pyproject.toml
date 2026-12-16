@@ -43,7 +43,7 @@ dependencies = [
     "torchvision==0.23.0 ; sys_platform == 'darwin'",
     "torchvision==0.23.0+cu128 ; sys_platform != 'darwin'",
     "tqdm==4.66.1",
-    "zensical==0.0.23",
+    "zensical==0.1.6",
 ]
 
 [tool.uv]
