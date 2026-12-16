@@ -15,6 +15,7 @@ import dnnlib
 from utils import device_utils
 from utils.app_logging import LoggedProcess
 from utils.gui_utils import imgui_utils
+from utils.user_data import local_path, portable_path
 from widgets import osc_menu
 from widgets.native_browser_widget import NativeBrowserWidget
 
@@ -23,6 +24,9 @@ from pythonosc.udp_client import SimpleUDPClient
 import multiprocessing as mp
 
 logger = logging.getLogger(__name__)
+
+# Position of the keyframe vector file paths in the saved parameters.
+PATHS_INDEX = 11
 
 
 def valmap(value, istart, istop, ostart, ostop):
@@ -195,11 +199,14 @@ class LoopingWidget:
     # Restructure code to make super class that has save and load
     def save(self, path):
         with open(path, "wb") as f:
-            pickle.dump(self.get_params(), f)
+            params = list(self.get_params())
+            params[PATHS_INDEX] = [portable_path(p) for p in self.paths]
+            pickle.dump(tuple(params), f)
 
     def load(self, path):
         with open(path, "rb") as f:
             self.set_params(pickle.load(f))
+        self.paths = [local_path(p) for p in self.paths]
 
     def get_params(self):
         return self.params.num_keyframes, self.keyframes, self.alpha, self.params.index, self.params.mode, self.params.anim, self.params.looptime, \

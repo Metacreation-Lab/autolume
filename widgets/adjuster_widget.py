@@ -23,6 +23,7 @@ from features.worker import FeatureExtractionJob
 from features.zones import (CUSTOM_ZONE, ZONE_LABELS, ZONES, block_labels,
                             layer_mask, match_zone)
 from utils.gui_utils import imgui_utils
+from utils.user_data import local_path, portable_path
 from widgets.adjuster_state import NUM_SLOTS, make_slot, pack_state, unpack_state
 from widgets.osc_menu import osc_address_picker
 
@@ -269,7 +270,7 @@ class AdjusterWidget:
 
     def save(self, path):
         with open(path, "wb") as f:
-            pickle.dump(pack_state(self.model_pkl, self.slots), f)
+            pickle.dump(pack_state(portable_path(self.model_pkl), self.slots), f)
 
     def load(self, path):
         try:
@@ -283,7 +284,7 @@ class AdjusterWidget:
             logger.warning("Ignoring incompatible adjuster preset at %s", path)
             return
         self._unmap_all_osc()
-        self.model_pkl = state["model_pkl"]
+        self.model_pkl = local_path(state["model_pkl"])
         self.slots = state["slots"]
         self.bank_dirs = None
         self.bank_sigmas = None
