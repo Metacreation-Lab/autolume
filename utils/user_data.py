@@ -14,7 +14,9 @@ Layout:
 """
 import json
 import logging
+import ntpath
 import os
+import posixpath
 from pathlib import Path
 
 PREFS_VERSION = 1
@@ -111,6 +113,30 @@ def data_path(*parts: str) -> Path:
     if parts and parts[0] in overrides:
         return Path(overrides[parts[0]]).joinpath(*parts[1:])
     return Path(data_root()).joinpath(*parts)
+
+
+def portable_path(path):
+    """Reference to store for a path: relative to the data root when inside it.
+
+    Relative references use ``/`` separators so they resolve on any OS. Paths
+    outside the data root, URLs and empty values are returned unchanged.
+    """
+    if not path or not os.path.isabs(path):
+        return path
+    try:
+        relative = os.path.relpath(path, data_root())
+    except ValueError:
+        return path
+    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+        return path
+    return relative.replace(os.sep, "/")
+
+
+def local_path(ref):
+    """Local path for a reference written by :func:`portable_path`."""
+    if not ref or "://" in ref or ntpath.isabs(ref) or posixpath.isabs(ref):
+        return ref
+    return os.path.abspath(os.path.join(data_root(), *ref.split("/")))
 
 
 def ensure_data_path(*parts: str) -> Path:
