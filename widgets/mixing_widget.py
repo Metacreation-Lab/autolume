@@ -6,6 +6,7 @@ import numpy as np
 from utils.gui_utils import imgui_utils
 from utils.model_dir import resolve_pkl
 from utils.model_mixing import LOAD_FAILED_MESSAGE, UNSUPPORTED_MESSAGE, is_mixable, layer_resolution
+from utils.user_data import local_path, portable_path
 
 try:
     import cPickle as pickle
@@ -141,11 +142,12 @@ class MixingWidget:
     
     def save(self, path):
         with open(path, "wb") as f:
-            pickle.dump(self.get_params(), f)
+            pickle.dump((self.output_name, portable_path(self.model_pth), *self.get_params()[2:]), f)
 
     def load(self, path):
         with open(path, "rb") as f:
             self.set_params(pickle.load(f))
+        self.model_pth = local_path(self.model_pth)
     
     def get_params(self):
         return self.output_name, self.model_pth, self.layer1, self.layer2, self.combined_layers, self.collapsed, self.cached_layers, self.mixing  

@@ -6,7 +6,6 @@
 # distribution of this software and related documentation without an express
 # license agreement from NVIDIA CORPORATION is strictly prohibited.
 
-import logging
 import os
 import re
 
@@ -19,13 +18,12 @@ import dnnlib
 import imgui
 from utils.gui_utils import imgui_utils
 from utils.model_dir import list_model_pkls, models_dir, resolve_pkl
+from utils.user_data import local_path, portable_path
 from widgets.model_download_widget import ModelDownloadWidget
 from widgets.model_dropdown_widget import ModelDropdownButton
 from widgets.model_input_widget import ModelInputWidget
 
 from . import renderer
-
-logger = logging.getLogger(__name__)
 
 #----------------------------------------------------------------------------
 
@@ -88,31 +86,17 @@ class PickleWidget:
 
     def save(self, path):
         with open(path, "wb") as f:
-            pickle.dump(self.get_params(), f)
+            pickle.dump(([portable_path(pkl) for pkl in self.recent_pkls], [],
+                         portable_path(self.cur_pkl), portable_path(self.user_pkl),
+                         self.use_osc, self.osc_addresses), f)
 
     def load(self, path):
         with open(path, "rb") as f:
             self.set_params(pickle.load(f))
-        if not os.path.exists(self.user_pkl):
-            head, tail = os.path.split(self.user_pkl)
-            if os.path.exists(os.path.join(models_dir(), tail)):
-                self.user_pkl = os.path.join(models_dir(), tail)
-            else:
-                logger.error("Model does not exist in the model folder")
-        if not os.path.exists(self.cur_pkl):
-            head, tail = os.path.split(self.cur_pkl)
-            if os.path.exists(os.path.join(models_dir(), tail)):
-                self.cur_pkl = os.path.join(models_dir(), tail)
-            else:
-                logger.error("Model does not exist in the model folder")
-        for i, recent_pkl in enumerate(self.recent_pkls):
-            if not os.path.exists(recent_pkl):
-                head, tail = os.path.split(recent_pkl)
-                candidate = os.path.join(models_dir(), tail)
-                if os.path.exists(candidate):
-                    self.recent_pkls[i] = candidate
-                else:
-                    logger.error("Model does not exist in the model folder")
+        self.recent_pkls = [local_path(pkl) for pkl in self.recent_pkls]
+        self.cur_pkl = local_path(self.cur_pkl)
+        self.user_pkl = local_path(self.user_pkl)
+        self.rescan_models()
 
     @imgui_utils.scoped_by_object_id
     def __call__(self, show=True):
