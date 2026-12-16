@@ -47,10 +47,16 @@ class PickleWidget:
         self.browse_cache = list_model_pkls()
 
     def get_params(self):
-        return (self.recent_pkls, self.browse_cache, self.cur_pkl, self.user_pkl, self.use_osc, self.osc_addresses)
+        return ([portable_path(pkl) for pkl in self.recent_pkls], [], portable_path(self.cur_pkl),
+                portable_path(self.user_pkl), self.use_osc, self.osc_addresses)
 
     def set_params(self, params):
-        self.recent_pkls, self.browse_cache, self.cur_pkl, self.user_pkl, self.use_osc, self.osc_addresses = params
+        # The second value is unused. Older presets hold a models folder listing there.
+        recent_pkls, _, cur_pkl, user_pkl, self.use_osc, self.osc_addresses = params
+        self.recent_pkls = [local_path(pkl) for pkl in recent_pkls]
+        self.cur_pkl = local_path(cur_pkl)
+        self.user_pkl = local_path(user_pkl)
+        self.rescan_models()
 
     def add_recent(self, pkl, ignore_errors=False):
         try:
@@ -86,17 +92,11 @@ class PickleWidget:
 
     def save(self, path):
         with open(path, "wb") as f:
-            pickle.dump(([portable_path(pkl) for pkl in self.recent_pkls], [],
-                         portable_path(self.cur_pkl), portable_path(self.user_pkl),
-                         self.use_osc, self.osc_addresses), f)
+            pickle.dump(self.get_params(), f)
 
     def load(self, path):
         with open(path, "rb") as f:
             self.set_params(pickle.load(f))
-        self.recent_pkls = [local_path(pkl) for pkl in self.recent_pkls]
-        self.cur_pkl = local_path(self.cur_pkl)
-        self.user_pkl = local_path(self.user_pkl)
-        self.rescan_models()
 
     @imgui_utils.scoped_by_object_id
     def __call__(self, show=True):
