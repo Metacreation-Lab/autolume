@@ -142,18 +142,18 @@ class MixingWidget:
     
     def save(self, path):
         with open(path, "wb") as f:
-            pickle.dump((self.output_name, portable_path(self.model_pth), *self.get_params()[2:]), f)
+            pickle.dump(self.get_params(), f)
 
     def load(self, path):
         with open(path, "rb") as f:
             self.set_params(pickle.load(f))
-        self.model_pth = local_path(self.model_pth)
     
     def get_params(self):
-        return self.output_name, self.model_pth, self.layer1, self.layer2, self.combined_layers, self.collapsed, self.cached_layers, self.mixing  
+        return self.output_name, portable_path(self.model_pth), self.layer1, self.layer2, self.combined_layers, self.collapsed, self.cached_layers, self.mixing  
     
     def set_params(self, params):
-        self.output_name, self.model_pth, self.layer1, self.layer2, self.combined_layers, self.collapsed, self.cached_layers, self.mixing = params
+        self.output_name, model_pth, self.layer1, self.layer2, self.combined_layers, self.collapsed, self.cached_layers, self.mixing = params
+        self.model_pth = local_path(model_pth)
 
     def display_layers(self, layer1, layer2):
         imgui.begin_group()
