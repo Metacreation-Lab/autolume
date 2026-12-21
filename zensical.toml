@@ -14,14 +14,32 @@ nav = [
 ]
 
 [project.theme]
-variant = "classic"
 favicon = "assets/logo.webp"
 logo = "assets/logo.webp"
 features = ["navigation.footer", "navigation.indexes"]
 
-[project.theme.palette]
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
 primary = "custom"
 accent = "custom"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
 
 [project.extra.version]
 provider = "mike"
