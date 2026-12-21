@@ -1,6 +1,33 @@
-:root>* {
-    /* Colors from the official website
+:root > * {
+  /* Colors from the official website
     https://www.metacreation.net/autolume */
-    --md-primary-fg-color: #ED1C3B;
-    --md-accent-fg-color: #279699;
+  --md-primary-fg-color: #ed1c3b;
+  --md-accent-fg-color: #279699;
+}
+
+/* Brand red header in both light and dark mode */
+.md-header {
+  color: #fff;
+  background-color: var(--md-primary-fg-color);
+}
+
+.md-header .md-search__button,
+.md-header .md-search__button:focus,
+.md-header .md-search__button:hover {
+  color: #fff;
+  background-color: #00000033;
+}
+
+.md-header .md-search__button:focus,
+.md-header .md-search__button:hover {
+  background-color: #0000004d;
+}
+
+.md-header .md-search__button::before {
+  background-color: #fff;
+}
+
+.md-header .md-search__button::after {
+  color: #fff;
+  background: #ffffff33;
 }
